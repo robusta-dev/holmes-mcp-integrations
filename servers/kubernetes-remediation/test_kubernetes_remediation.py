@@ -1750,7 +1750,7 @@ def test_http_transport_refuses_to_start_when_token_unset(monkeypatch):
         k.build_http_app()
 
 
-def test_http_transport_unauthenticated_only_with_explicit_opt_out(monkeypatch):
+def test_http_transport_starts_with_token_disabled_flag(monkeypatch):
     monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     with _client(monkeypatch, None) as client:
         resp = client.post("/mcp", headers=MCP_POST_HEADERS, json=INITIALIZE_BODY)
