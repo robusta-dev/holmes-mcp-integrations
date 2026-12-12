@@ -83,9 +83,11 @@ kubectl get pods -l app=confluence-mcp
 # Check logs
 kubectl logs -l app=confluence-mcp
 
-# Test connectivity
-kubectl run curl --image=curlimages/curl --rm -it --restart=Never -- \
-  curl -s http://confluence-mcp:8000/healthz
+# Test connectivity. The pod carries the label the NetworkPolicy admits and
+# the token the server requires; the first SSE line is "event: endpoint".
+kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
+  curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
+  http://confluence-mcp:8000/sse
 ```
 
 ## Holmes Integration

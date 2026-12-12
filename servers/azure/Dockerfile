@@ -36,6 +36,8 @@ RUN apk add --no-cache ca-certificates python3 py3-pip && \
     pip3 install --break-system-packages azure-cli && \
     pip3 install --no-cache-dir --break-system-packages --upgrade \
     jaraco-context wheel cryptography setuptools pip && \
+    pip3 install --no-cache-dir --break-system-packages \
+    starlette==1.6.0 uvicorn==0.52.1 httpx==0.28.1 && \
     ln -sf /usr/bin/python3 /usr/bin/python
 
 # Copy the built binary from builder stage
@@ -43,7 +45,7 @@ COPY --from=builder /azure-api-mcp/bin/azure-api-mcp /usr/local/bin/
 
 # azure-api-mcp listens on loopback behind mcp_auth_proxy.py, which serves :8000
 # and requires MCP_AUTH_TOKEN on every request.
-COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.0 /app/mcp_auth_proxy.py /app/
+COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.1 /app/mcp_auth_proxy.py /app/
 
 # Expose the default port
 EXPOSE 8000

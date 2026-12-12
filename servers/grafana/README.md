@@ -40,17 +40,17 @@ Holmes -> Remote MCP (streamable-http) -> Grafana MCP Server -> Grafana API
 
 Using your service account token and Grafana URL, create the secret:
 
+Run every `kubectl` command in this guide with `-n <namespace>`, the namespace
+HolmesGPT runs in: the manifests carry no namespace, and `networkpolicy.yaml`
+admits only HolmesGPT pods of the namespace it is applied to.
+
 ```bash
 kubectl create secret generic grafana-mcp-secret \
   --from-literal=GRAFANA_SERVICE_ACCOUNT_TOKEN='<your-service-account-token>' \
-  --from-literal=GRAFANA_URL='<your-grafana-url>'
+  --from-literal=GRAFANA_URL='<your-grafana-url>' -n <namespace>
 ```
 
 ### 3. Deploy
-
-Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
-runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
-HolmesGPT pods of the namespace it is applied to.
 
 ```bash
 # The bearer token HolmesGPT presents on every MCP request. One Secret serves
@@ -67,10 +67,10 @@ kubectl apply -f deployment.yaml -f networkpolicy.yaml -n <namespace>
 
 ```bash
 # Check pod status
-kubectl get pods -l app=grafana-mcp
+kubectl get pods -l app=grafana-mcp -n <namespace>
 
 # Check logs
-kubectl logs -l app=grafana-mcp
+kubectl logs -l app=grafana-mcp -n <namespace>
 ```
 
 ## Deprecated: Grafana API Key Authentication
@@ -91,12 +91,13 @@ First, verify your API key works and can query Prometheus through the datasource
 ./api-token/test-grafana-api-key.sh '<your-api-key>' '<your-grafana-url>'
 ```
 
-Then create the secret and deploy:
+Then create the secret and deploy. The `holmes-mcp-auth` Secret from step 3
+must exist in the namespace too: this deployment runs the same proxy sidecar.
 
 ```bash
 kubectl create secret generic grafana-mcp-secret \
   --from-literal=GRAFANA_API_KEY='<your-api-key>' \
-  --from-literal=GRAFANA_URL='<your-grafana-url>'
+  --from-literal=GRAFANA_URL='<your-grafana-url>' -n <namespace>
 
 kubectl apply -f api-token/deployment.yaml -f networkpolicy.yaml -n <namespace>
 ```

@@ -318,8 +318,9 @@ that namespace.
 kubectl create secret generic holmes-mcp-auth \
   --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
 
-# 2. Deploy the scoped RBAC (ServiceAccount + ClusterRole + binding, no cluster-admin)
-kubectl apply -f rbac.yaml -n <namespace>
+# 2. Deploy the scoped RBAC (ServiceAccount + ClusterRole + binding, no cluster-admin).
+#    The ClusterRoleBinding names the ServiceAccount's namespace, which -n does not set.
+sed 's/namespace: default/namespace: <namespace>/' rbac.yaml | kubectl apply -f - -n <namespace>
 
 # 3. Deploy the MCP server and lock ingress to HolmesGPT
 kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>

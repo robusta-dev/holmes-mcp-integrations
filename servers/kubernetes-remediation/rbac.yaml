@@ -80,7 +80,7 @@ metadata:
 subjects:
   - kind: ServiceAccount
     name: kubernetes-remediation-mcp-sa
-    namespace: default  # Change to your namespace
+    namespace: default  # The ServiceAccount's namespace; kubectl -n does not change it
 roleRef:
   kind: ClusterRole
   name: kubernetes-remediation-mcp-role

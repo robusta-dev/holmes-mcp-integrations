@@ -8,7 +8,7 @@ unless `MCP_AUTH_DISABLED=true`.
 
 Two ways to use it:
 
-- **Inside an image**: `COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.0 /app/mcp_auth_proxy.py /app/`,
+- **Inside an image**: `COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.1 /app/mcp_auth_proxy.py /app/`,
   then `python3 /app/mcp_auth_proxy.py -- <server command>` as the CMD. The
   proxy starts the server, waits for the upstream port, and exits with the
   server's code when it stops. The image needs `starlette`, `uvicorn` and

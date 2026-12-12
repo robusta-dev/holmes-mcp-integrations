@@ -44,21 +44,8 @@ spec:
             memory: "256Mi"
             cpu: "500m"
 
-        livenessProbe:
-          tcpSocket:
-            port: 8001
-          initialDelaySeconds: 15
-          periodSeconds: 30
-          timeoutSeconds: 10
-          failureThreshold: 3
-
-        readinessProbe:
-          tcpSocket:
-            port: 8001
-          initialDelaySeconds: 10
-          periodSeconds: 10
-          timeoutSeconds: 5
-          failureThreshold: 3
+        # Probed through the proxy sidecar's /healthz below: kubelet connects
+        # to the pod IP, which a loopback listener does not answer.
 
         securityContext:
           runAsNonRoot: true
@@ -72,7 +59,7 @@ spec:
       # Requires the MCP_AUTH_TOKEN bearer token on every request and forwards
       # to mcp-grafana on loopback
       - name: mcp-auth-proxy
-        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.0
+        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.1
         imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
@@ -92,11 +79,24 @@ spec:
           limits:
             memory: "128Mi"
             cpu: "200m"
+        # /healthz needs no token and is answered by mcp-grafana, so this
+        # covers both containers.
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          initialDelaySeconds: 15
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
         readinessProbe:
-          tcpSocket:
+          httpGet:
+            path: /healthz
             port: 8000
           initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000

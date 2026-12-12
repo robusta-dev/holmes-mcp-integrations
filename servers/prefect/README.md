@@ -38,16 +38,16 @@ The prefect-mcp server is pre-installed at Docker build time (no runtime network
 1. Use your Prefect server URL (e.g., `http://prefect-server:4200/api`)
 2. API key is optional unless you've configured authentication
 
+Run every `kubectl` command in this guide with `-n <namespace>`, the namespace
+HolmesGPT runs in: the manifests carry no namespace, and `networkpolicy.yaml`
+admits only HolmesGPT pods of the namespace it is applied to.
+
 ```bash
 # Edit secret.yaml with your actual credentials first
-kubectl apply -f secret.yaml
+kubectl apply -f secret.yaml -n <namespace>
 ```
 
 ### 2. Deploy the MCP server
-
-Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
-runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
-HolmesGPT pods of the namespace it is applied to.
 
 ```bash
 # The bearer token HolmesGPT presents on every MCP request. One Secret serves
@@ -154,9 +154,11 @@ kubectl get secret prefect-mcp-credentials
 ### Connection Issues
 
 ```bash
-# Test from within the cluster
-kubectl run curl --image=curlimages/curl --rm -it --restart=Never -- \
-  curl -v http://prefect-mcp:8000/health
+# Test from within the cluster. The pod carries the label the NetworkPolicy
+# admits and the token the server requires; the first SSE line is "event: endpoint".
+kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
+  curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
+  http://prefect-mcp:8000/sse
 
 # Check service endpoints
 kubectl get endpoints prefect-mcp

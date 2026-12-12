@@ -63,7 +63,9 @@ def presented_token(request):
 
 def build_app(token, upstream, open_get_paths=frozenset()):
     netloc = urlsplit(upstream).netloc
-    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5.0))
+    # SSE streams stay open for the life of a session, so the pool must not cap them.
+    client = httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5.0, pool=5.0),
+                               limits=httpx.Limits(max_connections=None, max_keepalive_connections=20))
     expected = token.encode()
 
     def authorized(request):

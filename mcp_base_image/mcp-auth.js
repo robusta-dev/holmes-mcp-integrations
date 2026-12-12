@@ -5,7 +5,9 @@
 // MCP_AUTH_TOKEN      the token every request must carry as `Authorization: Bearer <token>`
 // MCP_AUTH_DISABLED   "true" serves without a token; anything else with an empty
 //                     token stops the process at startup
-// Health endpoints (--healthEndpoint) stay open so probes need no token.
+// Health endpoints (--healthEndpoint) stay open so probes need no token, and
+// so does OPTIONS: a CORS preflight carries no Authorization header and the
+// cors middleware that answers it is registered after this gate.
 import { timingSafeEqual } from 'node:crypto';
 
 const token = process.env.MCP_AUTH_TOKEN ?? '';
@@ -35,7 +37,7 @@ export function tokenMatches(candidate) {
 export function mcpAuth(healthEndpoints = []) {
   const open = new Set(healthEndpoints);
   return (req, res, next) => {
-    if (!token || (req.method === 'GET' && open.has(req.path)) || tokenMatches(presented(req))) {
+    if (!token || req.method === 'OPTIONS' || (req.method === 'GET' && open.has(req.path)) || tokenMatches(presented(req))) {
       return next();
     }
     res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'Unauthorized: missing or invalid bearer token' });

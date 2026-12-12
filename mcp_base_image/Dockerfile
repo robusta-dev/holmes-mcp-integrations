@@ -93,7 +93,7 @@ RUN cd /tmp && \
     rm -rf /tmp/*.tgz
 
 # Also update cross-spawn in npm's global node_modules (CVE-2024-21538)
-RUN cd /tmp && npm pack cross-spawn@latest && \
+RUN cd /tmp && npm pack cross-spawn@^7 && \
     for dir in $(find /usr/local/lib/node_modules -name cross-spawn -type d 2>/dev/null); do \
         tar xzf /tmp/cross-spawn-*.tgz --strip-components=1 -C "$dir" 2>/dev/null || true; \
     done && \

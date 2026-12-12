@@ -31,7 +31,7 @@ COPY wrapper.py /app/
 # request. Host and Origin validation keep the upstream defaults (the proxy
 # addresses it as 127.0.0.1). AUTH_TYPE=no-auth is what the upstream HTTP
 # transport needs when the proxy holds the credential.
-COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.0 /app/mcp_auth_proxy.py /app/
+COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.1 /app/mcp_auth_proxy.py /app/
 ENV AWS_MCP_SERVER_CMD="python3 -m awslabs.aws_api_mcp_server.server" \
     AWS_API_MCP_TRANSPORT=streamable-http \
     AWS_API_MCP_HOST=127.0.0.1 \
