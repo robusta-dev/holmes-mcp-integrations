@@ -178,13 +178,15 @@ The setup script automatically creates and assigns a comprehensive custom role "
 
 ### Local Testing
 ```bash
-# Build and run locally
+# Build and run locally, published on loopback only, with the token every request must carry
 docker build -t azure-mcp-local .
-docker run -p 8000:8000 azure-mcp-local
+export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"
+docker run -p 127.0.0.1:8000:8000 -e MCP_AUTH_TOKEN azure-mcp-local
 
 # Test with curl
 curl -X POST http://localhost:8000/mcp/messages \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $MCP_AUTH_TOKEN" \
   -d '{"jsonrpc":"2.0","method":"tools/list","id":1}'
 ```
 
