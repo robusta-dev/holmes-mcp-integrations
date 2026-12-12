@@ -48,8 +48,19 @@ kubectl create secret generic grafana-mcp-secret \
 
 ### 3. Deploy
 
+Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
+runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
+HolmesGPT pods of the namespace it is applied to.
+
 ```bash
-kubectl apply -f deployment.yaml
+# The bearer token HolmesGPT presents on every MCP request. One Secret serves
+# every manually deployed MCP server in the namespace; skip if it exists.
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
+
+# Deploy mcp-grafana (on loopback, behind the mcp-auth-proxy sidecar), its
+# Service, and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f networkpolicy.yaml -n <namespace>
 ```
 
 ### 4. Verify
@@ -87,7 +98,7 @@ kubectl create secret generic grafana-mcp-secret \
   --from-literal=GRAFANA_API_KEY='<your-api-key>' \
   --from-literal=GRAFANA_URL='<your-grafana-url>'
 
-kubectl apply -f api-token/deployment.yaml
+kubectl apply -f api-token/deployment.yaml -f networkpolicy.yaml -n <namespace>
 ```
 
 ## Holmes Integration
@@ -100,8 +111,10 @@ mcp_servers:
   grafana:
     description: "Grafana observability and dashboards"
     config:
-      url: "http://grafana-mcp.default.svc.cluster.local:8000/mcp"
+      url: "http://grafana-mcp.<namespace>.svc.cluster.local:8000/mcp"
       mode: streamable-http
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     icon_url: "https://cdn.simpleicons.org/grafana/F46800"
     # These instructions were tested and produce improved results
     llm_instructions: |
@@ -129,6 +142,24 @@ mcp_servers:
       - For ALL Prometheus query visualizations, ALWAYS use Chart.js embeds:
         << {, "tool_call_ids": ["<tool_call_id>"], "generateConfig": "function generateConfig(toolOutputs) { /* parse toolOutputs[0].data array and return a Chart.js config */ }", "title": "Title"} >>, with a maximum of 2 charts and spacing between them.
 ```
+
+HolmesGPT must send the same token on every request. Mount the Secret on the
+Holmes pod and reference it from the toolset's `extra_headers`:
+
+```yaml
+# Holmes helm values
+additionalEnvVars:
+  - name: MCP_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: holmes-mcp-auth
+        key: token
+```
+
+If the Holmes chart already deploys an MCP addon (`mcpAddons.*`), it mounts
+`MCP_AUTH_TOKEN` on the Holmes pod itself from its own Secret,
+`<release>-mcp-auth-token`: skip `additionalEnvVars` and point this
+deployment's `secretKeyRef` at that Secret instead.
 
 ## Tools
 
@@ -190,7 +221,7 @@ mcp_servers:
 1. **Service Account** - Use a service account with **Viewer** role for read-only access
 2. **Credentials** - Store tokens in Kubernetes Secrets, never in plain text
 3. **Read-only Mode** - Use `--disable-write` flag to prevent write operations
-4. **Network Policies** - Consider restricting access to the MCP server pod
+4. **Network Policies** - `networkpolicy.yaml` admits only HolmesGPT pods of the namespace to port 8000. It is inert on a CNI that does not enforce NetworkPolicy, so the bearer token above is required rather than optional
 5. **Token Scope** - The service account role controls what the MCP server can access
 
 ## Troubleshooting

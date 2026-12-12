@@ -46,18 +46,26 @@ You have two options for authentication:
 
 #### Deploy the Sentry MCP server
 
+Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
+runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
+HolmesGPT pods of the namespace it is applied to.
+
 ```bash
 # 1. Create the secret with your Sentry credentials
 # Edit secret.yaml with your actual token first
-kubectl apply -f secret.yaml
+kubectl apply -f secret.yaml -n <namespace>
 
-# 4. Deploy the MCP server
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
+# The bearer token HolmesGPT presents on every MCP request. One Secret serves
+# every manually deployed MCP server in the namespace; skip if it exists.
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
 
-# 5. Verify it's running
-kubectl get pods -l app=sentry-mcp
-kubectl logs -l app=sentry-mcp
+# 2. Deploy the MCP server and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>
+
+# 3. Verify it's running
+kubectl get pods -l app=sentry-mcp -n <namespace>
+kubectl logs -l app=sentry-mcp -n <namespace>
 ```
 
 ## Holmes Integration
@@ -69,14 +77,30 @@ Add the MCP server to your Holmes helm values:
     sentry:
       description: "Sentry error tracking and issue management"
       config:
-        url: "http://sentry-mcp.default.svc.cluster.local:8000/sse"
+        url: "http://sentry-mcp.<namespace>.svc.cluster.local:8000/sse"
         mode: sse
-        headers:
-          Content-Type: "application/json"
+        extra_headers:
+          Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
       llm_instructions: "Use Sentry tools to investigate application errors, get issue details, and analyze root causes with Holmes. When investigating sentry alert, try understanding the cause. The to find the relevant github repo, using the github mcp integration, or any other way. Try to find when the problematic code was created, by who."
 ```
 
-**Note:** Update the namespace in the URL if deploying to a different namespace (e.g., `sentry-mcp.sentry.svc.cluster.local`).
+HolmesGPT must send the same token on every request. Mount the Secret on the
+Holmes pod and reference it from the toolset's `extra_headers`:
+
+```yaml
+# Holmes helm values
+additionalEnvVars:
+  - name: MCP_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: holmes-mcp-auth
+        key: token
+```
+
+If the Holmes chart already deploys an MCP addon (`mcpAddons.*`), it mounts
+`MCP_AUTH_TOKEN` on the Holmes pod itself from its own Secret,
+`<release>-mcp-auth-token`: skip `additionalEnvVars` and point this
+deployment's `secretKeyRef` at that Secret instead.
 
 ## Tools
 
@@ -99,6 +123,8 @@ The Sentry MCP provides these tools:
 
 ### Environment Variables
 
+`MCP_AUTH_TOKEN` (required) is the bearer token every MCP request must carry; the container exits without it (`MCP_AUTH_DISABLED=true` serves without one, for local testing only).
+
 | Variable | Description | Required |
 |----------|-------------|----------|
 | `SENTRY_AUTH_TOKEN` | Sentry authentication token | Yes |
@@ -108,7 +134,7 @@ The Sentry MCP provides these tools:
 1. **Credentials** - Store auth tokens in Kubernetes Secrets, never in plain text
 2. **Token Scope** - Use minimal permissions required for your use case
 3. **Internal Integration** - Prefer Internal Integrations over User Auth Tokens for production
-4. **Network Policies** - Consider restricting access to the MCP server pod
+4. **Network Policies** - `networkpolicy.yaml` admits only HolmesGPT pods of the namespace to port 8000. It is inert on a CNI that does not enforce NetworkPolicy, so the bearer token above is required rather than optional
 5. **Token Rotation** - Rotate tokens periodically and update the Kubernetes Secret
 6. **Audit** - Enable Sentry audit logging to track API usage
 

@@ -16,20 +16,24 @@ spec:
     spec:
       containers:
       - name: mcp-server
-        image: ghcr.io/sooperset/mcp-atlassian:latest
-        imagePullPolicy: Always
+        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-atlassian:v0.24.6-r1
+        imagePullPolicy: IfNotPresent
         ports:
         - containerPort: 8000
           name: http
           protocol: TCP
-        args:
-          - "--transport"
-          - "sse"
-          - "--port"
-          - "8000"
-          - "--host"
-          - "0.0.0.0"
         env:
+        - name: TRANSPORT
+          value: "sse"
+        # Bearer token every MCP request must carry (see README "Holmes Integration")
+        - name: MCP_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: holmes-mcp-auth
+              key: token
+        # Holmes sends no Atlassian token of its own, so requests use the credentials below
+        - name: ALLOW_GLOBAL_CRED_FALLBACK
+          value: "true"
         # Confluence Configuration (required)
         - name: CONFLUENCE_URL
           valueFrom:

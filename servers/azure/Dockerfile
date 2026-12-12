@@ -41,11 +41,15 @@ RUN apk add --no-cache ca-certificates python3 py3-pip && \
 # Copy the built binary from builder stage
 COPY --from=builder /azure-api-mcp/bin/azure-api-mcp /usr/local/bin/
 
+# azure-api-mcp listens on loopback behind mcp_auth_proxy.py, which serves :8000
+# and requires MCP_AUTH_TOKEN on every request.
+COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.0 /app/mcp_auth_proxy.py /app/
+
 # Expose the default port
 EXPOSE 8000
 
-# Set the entrypoint
-ENTRYPOINT ["azure-api-mcp"]
+# The proxy starts azure-api-mcp with the CMD arguments
+ENTRYPOINT ["python3", "/app/mcp_auth_proxy.py", "--", "azure-api-mcp"]
 
-# Default command with streamable-http transport and read-only mode
-CMD ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000", "--readonly"]
+# Default command with streamable-http transport on loopback and read-only mode
+CMD ["--transport", "streamable-http", "--host", "127.0.0.1", "--port", "8001", "--readonly"]

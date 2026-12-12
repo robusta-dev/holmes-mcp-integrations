@@ -16,13 +16,19 @@ spec:
     spec:
       containers:
       - name: mcp-server
-        image: me-west1-docker.pkg.dev/robusta-development/development/sentry-mcp:1.0.0
+        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/sentry-mcp:1.1.0
         imagePullPolicy: Always
         ports:
         - containerPort: 8000
           name: http
           protocol: TCP
         env:
+        # Bearer token every MCP request must carry (see README "Holmes Integration")
+        - name: MCP_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: holmes-mcp-auth
+              key: token
         # Required: Sentry authentication token
         - name: SENTRY_AUTH_TOKEN
           valueFrom:

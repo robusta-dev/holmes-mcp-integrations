@@ -16,13 +16,19 @@ spec:
     spec:
       containers:
       - name: mcp-server
-        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/prefect-mcp:1.0.0
+        image: us-central1-docker.pkg.dev/genuine-flight-317411/mcp/prefect-mcp:1.1.0
         imagePullPolicy: Always
         ports:
         - containerPort: 8000
           name: http
           protocol: TCP
         env:
+        # Bearer token every MCP request must carry (see README "Holmes Integration")
+        - name: MCP_AUTH_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: holmes-mcp-auth
+              key: token
         # Required: Prefect API URL
         # For Prefect Cloud: https://api.prefect.cloud/api/accounts/<account-id>/workspaces/<workspace-id>
         # For self-hosted: http://prefect-server:4200/api

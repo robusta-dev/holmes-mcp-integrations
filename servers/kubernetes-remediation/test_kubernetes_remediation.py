@@ -1743,9 +1743,15 @@ def test_http_transport_accepts_correct_token(monkeypatch):
         assert "serverInfo" in resp.text
 
 
-def test_http_transport_unauthenticated_when_token_unset(monkeypatch):
-    """Backwards compatibility: no MCP_AUTH_TOKEN -> pre-1.2.0 behavior, the
-    endpoint answers without credentials (manual deployments keep working)."""
+def test_http_transport_refuses_to_start_when_token_unset(monkeypatch):
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("MCP_AUTH_DISABLED", raising=False)
+    with pytest.raises(SystemExit, match="MCP_AUTH_TOKEN"):
+        k.build_http_app()
+
+
+def test_http_transport_unauthenticated_only_with_explicit_opt_out(monkeypatch):
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
     with _client(monkeypatch, None) as client:
         resp = client.post("/mcp", headers=MCP_POST_HEADERS, json=INITIALIZE_BODY)
         assert resp.status_code == 200

@@ -101,6 +101,12 @@ mcpAddons:
 
 **Important**: The setup script automatically creates the Kubernetes service account `azure-api-mcp-sa` with all necessary annotations for workload identity. Do not create a new one.
 
+The chart creates a bearer token Secret (`mcpAddons.auth`, on by default) that
+the server requires on every request and Holmes sends automatically, and a
+NetworkPolicy admitting only the Holmes pod (`mcpAddons.azure.networkPolicy`,
+on by default). Nothing to configure; see the chart's `values.yaml` to rotate
+the token or bring your own Secret.
+
 Deploy Holmes:
 ```bash
 helm upgrade holmes holmes/holmes --values your-values.yaml
@@ -244,8 +250,9 @@ kubectl get networkpolicy
 2. **Read-Only Operations**: No write, delete, or modify permissions included
 3. **RBAC Enforcement**: Azure RBAC is always enforced
 4. **No Credential Storage**: Use workload identity for AKS when possible
-5. **Network Isolation**: Use network policies to restrict access
-6. **Audit Logging**: All API calls are logged in Azure Activity Log
+5. **Caller Authentication**: Every MCP request must carry the bearer token the chart creates (`MCP_AUTH_TOKEN`); the image runs `azure-api-mcp` on loopback behind [`mcp-auth-proxy`](../mcp-auth-proxy) and exits without a token
+6. **Network Isolation**: The chart's NetworkPolicy (on by default) admits only the Holmes pod; it is inert on a CNI that does not enforce NetworkPolicy, which is why the token is required
+7. **Audit Logging**: All API calls are logged in Azure Activity Log
 
 ## Multi-Subscription Access
 

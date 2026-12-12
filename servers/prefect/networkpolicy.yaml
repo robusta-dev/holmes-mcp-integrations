@@ -1,0 +1,23 @@
+# Ingress-only NetworkPolicy: admits only HolmesGPT pods (app: holmes) of this
+# namespace to the MCP port. Inert where the CNI doesn't enforce NetworkPolicy,
+# which is why the server also requires the MCP_AUTH_TOKEN bearer token.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prefect-mcp-network-policy
+  labels:
+    app: prefect-mcp
+spec:
+  podSelector:
+    matchLabels:
+      app: prefect-mcp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: holmes
+      ports:
+        - protocol: TCP
+          port: 8000

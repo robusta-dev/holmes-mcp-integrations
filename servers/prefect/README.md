@@ -45,13 +45,22 @@ kubectl apply -f secret.yaml
 
 ### 2. Deploy the MCP server
 
+Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
+runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
+HolmesGPT pods of the namespace it is applied to.
+
 ```bash
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
+# The bearer token HolmesGPT presents on every MCP request. One Secret serves
+# every manually deployed MCP server in the namespace; skip if it exists.
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
+
+# Deploy the MCP server and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>
 
 # Verify it's running
-kubectl get pods -l app=prefect-mcp
-kubectl logs -l app=prefect-mcp
+kubectl get pods -l app=prefect-mcp -n <namespace>
+kubectl logs -l app=prefect-mcp -n <namespace>
 ```
 
 ### 3. Configure Holmes
@@ -63,10 +72,10 @@ mcp_servers:
   prefect:
     description: "Prefect workflow orchestration and monitoring"
     config:
-      url: "http://prefect-mcp.default.svc.cluster.local:8000/sse"
+      url: "http://prefect-mcp.<namespace>.svc.cluster.local:8000/sse"
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     llm_instructions: |
       Use Prefect tools to investigate workflow failures, check flow run status, and troubleshoot orchestration issues.
       When investigating a failed flow run:
@@ -76,11 +85,29 @@ mcp_servers:
         4. Look at recent runs of the same flow to identify patterns
 ```
 
-**Note:** Update the namespace in the URL if deploying to a different namespace (e.g., `prefect-mcp.monitoring.svc.cluster.local`).
+HolmesGPT must send the same token on every request. Mount the Secret on the
+Holmes pod and reference it from the toolset's `extra_headers`:
+
+```yaml
+# Holmes helm values
+additionalEnvVars:
+  - name: MCP_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: holmes-mcp-auth
+        key: token
+```
+
+If the Holmes chart already deploys an MCP addon (`mcpAddons.*`), it mounts
+`MCP_AUTH_TOKEN` on the Holmes pod itself from its own Secret,
+`<release>-mcp-auth-token`: skip `additionalEnvVars` and point this
+deployment's `secretKeyRef` at that Secret instead.
 
 ## Configuration
 
 ### Environment Variables
+
+`MCP_AUTH_TOKEN` (required) is the bearer token every MCP request must carry; the container exits without it (`MCP_AUTH_DISABLED=true` serves without one, for local testing only).
 
 | Variable | Description | Required |
 |----------|-------------|----------|
@@ -99,7 +126,7 @@ mcp_servers:
 
 1. **Credentials** - Store API keys in Kubernetes Secrets, never in plain text
 2. **API Key Scope** - Use minimal permissions required for your use case
-3. **Network Policies** - Consider restricting access to the MCP server pod
+3. **Network Policies** - `networkpolicy.yaml` admits only HolmesGPT pods of the namespace to port 8000. It is inert on a CNI that does not enforce NetworkPolicy, so the bearer token above is required rather than optional
 4. **Key Rotation** - Rotate API keys periodically and update the Kubernetes Secret
 5. **Air-gapped** - The Docker image has all dependencies pre-installed; no outbound network access is needed at runtime
 

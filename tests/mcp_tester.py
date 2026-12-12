@@ -76,15 +76,18 @@ def read_sse_events(stream, events):
 class SseSession:
     """SSE: responses arrive on a GET /sse stream, requests are POSTed to the endpoint it announces."""
 
-    def __init__(self, url):
+    def __init__(self, url, token=None):
         self.events = queue.Queue()
-        stream = retry_until_ready(url, lambda: urllib.request.urlopen(url, timeout=RESPONSE_TIMEOUT_SEC))
+        self.headers = {"Content-Type": "application/json"}
+        if token:
+            self.headers["Authorization"] = f"Bearer {token}"
+        stream = retry_until_ready(url, lambda: urllib.request.urlopen(
+            urllib.request.Request(url, headers=self.headers), timeout=RESPONSE_TIMEOUT_SEC))
         threading.Thread(target=read_sse_events, args=(stream, self.events), daemon=True).start()
         event, endpoint = self.events.get(timeout=RESPONSE_TIMEOUT_SEC)
         if event != "endpoint":
             raise McpTestError(f"expected an endpoint event from {url}, got {event}")
         self.url = urllib.parse.urljoin(url, endpoint)
-        self.headers = {"Content-Type": "application/json"}
         self.request(INITIALIZE)
 
     def request(self, payload):
@@ -101,12 +104,14 @@ class SseSession:
 
 
 def call_tool(session, tool, arguments):
-    """Check the tool is listed, call it and return its result."""
+    """Check the tool is listed, call it and return its result. With arguments None, only check the listing."""
     session.request({"jsonrpc": "2.0", "method": "notifications/initialized"})
     tools = session.request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tool_names = {listed["name"] for listed in tools["result"]["tools"]}
     if tool not in tool_names:
         raise McpTestError(f"{tool} missing from tools/list: {sorted(tool_names)}")
+    if arguments is None:
+        return tools["result"]
 
     call = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
     response = session.request(call)

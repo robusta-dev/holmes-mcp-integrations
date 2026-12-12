@@ -1,11 +1,14 @@
 """Build each MCP server's Dockerfile, run it, and call one read-only tool.
 
+Every server gets a random MCP_AUTH_TOKEN for the run: a session without it must be refused, one with it
+must list the tool and call it.
 Secrets come from MCP_TEST_* env vars; a server whose secrets are missing is skipped (failed under CI).
 Servers without test credentials yet run against a stand-in provider (see `mock`).
 Run one server with: pytest tests -k github-app
 """
 import json
 import os
+import secrets
 import shutil
 import socket
 import subprocess
@@ -15,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from mcp_tester import HttpSession, SseSession, call_tool
+from mcp_tester import HttpSession, McpTestError, SseSession, call_tool
 
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parent
@@ -46,10 +49,12 @@ class ServerCase:
     entrypoint: str = ""  # script in tests/ run before the image's own CMD
     files: str = ""  # fixture whose directory is mounted read-only at /mcp-test
     network: str = ""  # docker network to run on instead of the test network, e.g. kind
+    auth: bool = True  # the image reads MCP_AUTH_TOKEN and refuses requests without it
 
 
 SERVERS = [
-    ServerCase("github", *GITHUB_TEST_COMMITS, token_secret="MCP_TEST_GITHUB_PAT"),
+    # The PAT is the bearer token github-mcp-server checks itself
+    ServerCase("github", *GITHUB_TEST_COMMITS, token_secret="MCP_TEST_GITHUB_PAT", auth=False),
     ServerCase("github-app", *GITHUB_TEST_COMMITS, container_env={
         "GITHUB_APP_ID": "MCP_TEST_GITHUB_APP_ID",
         "GITHUB_APP_PRIVATE_KEY": "MCP_TEST_GITHUB_APP_PRIVATE_KEY",
@@ -86,7 +91,10 @@ SERVERS = [
                path="/sse", transport="sse", mock="fake_gcs", command=["--port", "8000", "--stdio", "storage-mcp"],
                env={"STORAGE_EMULATOR_HOST": "http://fake-gcs:4443/storage/v1", "GOOGLE_CLOUD_PROJECT": GCP_PROJECT}),
     ServerCase("kubernetes-mcp-server", "namespaces_list", {}, "kube-system", path="/mcp", files="kind_files",
-               network="kind", command=["--port", "8000", "--read-only"], env={"KUBECONFIG": "/mcp-test/kubeconfig"}),
+               network="kind", command=["--port", "8000", "--read-only"], env={"KUBECONFIG": "/mcp-test/kubeconfig"},
+               auth=False),
+    # Listing only: call_aws needs AWS credentials. TODO: a read-only IAM user (MCP_TEST_AWS_*)
+    ServerCase("aws", "call_aws", None, None, path="/mcp", env={"AWS_REGION": "us-east-1"}),
     # get is off the default verb allowlist, which only holds approval-gated mutations
     ServerCase("kubernetes-remediation", "run_kubectl_command", {"args": ["get", "namespace", "kube-system"]},
                "kube-system", path="/mcp", files="kind_files", network="kind",
@@ -235,8 +243,13 @@ def prefect_server(network):
         subprocess.run(["docker", "rm", "-f", container], capture_output=True)
 
 
+@pytest.fixture(scope="session")
+def auth_token():
+    return secrets.token_urlsafe(24)
+
+
 @pytest.fixture(params=SERVERS, ids=lambda case: case.name)
-def server(request, network):
+def server(request, network, auth_token):
     case = request.param
     missing = [secret for secret in required_secrets(case) if not os.environ.get(secret)]
     if missing and os.environ.get("CI"):
@@ -252,6 +265,8 @@ def server(request, network):
     port = free_port()
     env_flags = [flag for var in case.container_env for flag in ("-e", var)]
     env_flags += [flag for var, value in case.env.items() for flag in ("-e", f"{var}={value}")]
+    if case.auth:
+        env_flags += ["-e", f"MCP_AUTH_TOKEN={auth_token}"]
     container_env = {var: os.environ[secret] for var, secret in case.container_env.items()}
     command = case.command
     entrypoint_flags = []
@@ -262,14 +277,21 @@ def server(request, network):
         entrypoint_flags += ["-v", f"{request.getfixturevalue(case.files)}:/mcp-test:ro"]
     container = docker_run("--network", case.network or network, "-p", f"{port}:8000", *env_flags, *entrypoint_flags,
                            image, *command, env=os.environ | container_env)
-    yield case, f"http://127.0.0.1:{port}{case.path}"
+    yield case, f"http://127.0.0.1:{port}{case.path}", auth_token if case.auth else os.environ.get(case.token_secret)
     if request.node.rep_call.failed:
         subprocess.run(["docker", "logs", "--tail", "50", container])
     subprocess.run(["docker", "rm", "-f", container], capture_output=True)
 
 
+def connect(case, url, token):
+    return SseSession(url, token) if case.transport == "sse" else HttpSession(url, token)
+
+
 def test_read_only_tool(server):
-    case, url = server
-    session = SseSession(url) if case.transport == "sse" else HttpSession(url, os.environ.get(case.token_secret))
-    result = call_tool(session, case.tool, case.arguments)
-    assert case.expect in json.dumps(result), f"{case.tool} result does not contain {case.expect!r}"
+    case, url, token = server
+    if case.auth:
+        with pytest.raises(McpTestError, match="HTTP 401"):
+            connect(case, url, None)
+    result = call_tool(connect(case, url, token), case.tool, case.arguments)
+    if case.expect is not None:
+        assert case.expect in json.dumps(result), f"{case.tool} result does not contain {case.expect!r}"

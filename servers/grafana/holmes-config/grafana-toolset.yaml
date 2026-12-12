@@ -18,6 +18,8 @@ mcp_servers:
     config:
       url: "http://grafana-mcp.default.svc.cluster.local:8000/mcp"
       mode: streamable-http
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     icon_url: "https://cdn.simpleicons.org/grafana/F46800"
     # These instructions were tested and produce improved results
     llm_instructions: |

@@ -133,3 +133,13 @@ COPY patch-supergateway-sse-transport.sh /tmp/
 RUN chmod +x /tmp/patch-supergateway-sse-transport.sh && \
     /tmp/patch-supergateway-sse-transport.sh && \
     rm /tmp/patch-supergateway-sse-transport.sh
+
+# Require a bearer token on every request supergateway serves.
+# mcp-auth.js is installed as supergateway/dist/lib/mcpAuth.js and registered
+# first on each stdio→HTTP gateway's Express app. The process exits at startup
+# when MCP_AUTH_TOKEN is empty unless MCP_AUTH_DISABLED=true. Version-pinned.
+COPY mcp-auth.js /tmp/mcp-auth.js
+COPY patch-supergateway-auth.sh /tmp/
+RUN chmod +x /tmp/patch-supergateway-auth.sh && \
+    /tmp/patch-supergateway-auth.sh /tmp/mcp-auth.js && \
+    rm /tmp/patch-supergateway-auth.sh /tmp/mcp-auth.js

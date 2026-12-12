@@ -67,6 +67,11 @@ mcpAddons:
       enabled: true
 ```
 
+The chart also creates a bearer token Secret (`mcpAddons.auth`, on by default)
+that every GCP MCP server requires on each request and Holmes sends
+automatically, and a NetworkPolicy admitting only the Holmes pod
+(`mcpAddons.gcp.networkPolicy`, on by default).
+
 ### Step 3: Deploy Holmes
 
 ```bash
@@ -306,7 +311,7 @@ Note: gcloud CLI doesn't support Workload Identity token refresh, so service acc
 2. **Rotate Keys Regularly**: Re-run setup script every 90 days
 3. **Delete Local Keys**: Remove key files after creating Kubernetes secret
 4. **Monitor Usage**: Check audit logs for service account activity
-5. **Enable Network Policies**: Set `networkPolicy.enabled: true` in Helm values
+5. **Keep the NetworkPolicy and token on**: `mcpAddons.gcp.networkPolicy.enabled` and `mcpAddons.auth.enabled` default to true. The policy is inert on a CNI that does not enforce NetworkPolicy; the token (`MCP_AUTH_TOKEN`, required by the images) is what decides who can call the servers
 
 ## Docker Images
 
