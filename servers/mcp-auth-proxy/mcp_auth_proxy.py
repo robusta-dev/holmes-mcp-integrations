@@ -10,7 +10,7 @@ the proxy waits for the upstream port to accept connections before serving, and
 exits with the child's code when it stops.
 
 MCP_AUTH_TOKEN          required unless MCP_AUTH_DISABLED=true
-MCP_AUTH_DISABLED       "true" serves without a token (not for production)
+MCP_AUTH_DISABLED       "true" serves without a token when none is set (not for production)
 MCP_AUTH_PROXY_HOST     listen address, default 0.0.0.0
 MCP_AUTH_PROXY_PORT     listen port, default 8000
 MCP_AUTH_UPSTREAM_URL   default http://127.0.0.1:8001

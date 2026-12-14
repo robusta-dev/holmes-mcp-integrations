@@ -88,6 +88,8 @@ kubectl logs -l app=confluence-mcp
 kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
   curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
   http://confluence-mcp:8000/sse
+# holmes-mcp-auth is the Secret from the setup above; if the deployment reads the
+# Holmes chart's <release>-mcp-auth-token instead, read the token from that one.
 ```
 
 ## Holmes Integration

@@ -20,7 +20,7 @@ Two ways to use it:
 | Variable | Default | |
 |---|---|---|
 | `MCP_AUTH_TOKEN` | *(required)* | token every request must carry |
-| `MCP_AUTH_DISABLED` | `false` | `true` serves without a token (local testing only) |
+| `MCP_AUTH_DISABLED` | `false` | `true` serves without a token when none is set (local testing only) |
 | `MCP_AUTH_PROXY_HOST` / `MCP_AUTH_PROXY_PORT` | `0.0.0.0` / `8000` | listen address |
 | `MCP_AUTH_UPSTREAM_URL` | `http://127.0.0.1:8001` | the MCP server |
 | `MCP_AUTH_OPEN_PATHS` | `/healthz,/readyz` | GET paths served without a token (probes) |

@@ -121,8 +121,12 @@ def upstream(monkeypatch_module):
         port = sock.getsockname()[1]
     server = uvicorn.Server(uvicorn.Config(Starlette(routes=[Route("/{path:path}", echo, methods=["GET", "POST"])]),
                                            host="127.0.0.1", port=port, log_level="error"))
-    threading.Thread(target=server.run, daemon=True).start()
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
     while not server.started:
+        if not thread.is_alive() or time.monotonic() > deadline:
+            pytest.fail(f"upstream test server did not start on port {port}")
         time.sleep(0.05)
     monkeypatch_module.setattr(wrapper, "UPSTREAM", f"http://127.0.0.1:{port}")
     yield
