@@ -165,7 +165,7 @@ def test_request_with_token_carries_the_github_token_upstream(client):
     headers = response.json()["headers"]
     assert headers["authorization"] == "Bearer ghs_static"
     assert headers["x-trace"] == "kept"
-    assert not any(name.startswith("x-mcp-") for name in headers)
+    assert headers["x-mcp-toolsets"] == "all"
 
 
 def test_empty_token_serves_everything(upstream):
@@ -182,12 +182,3 @@ def test_configured_auth_token(monkeypatch):
     assert wrapper.configured_auth_token() == ""
     monkeypatch.setenv("MCP_AUTH_TOKEN", "t")
     assert wrapper.configured_auth_token() == "t"
-
-
-def test_upstream_is_read_only_unless_opted_out(monkeypatch):
-    monkeypatch.delenv("GITHUB_READ_ONLY", raising=False)
-    assert "--read-only" in wrapper.upstream_command()
-    monkeypatch.setenv("GITHUB_READ_ONLY", "false")
-    assert "--read-only" not in wrapper.upstream_command()
-    monkeypatch.setenv("GITHUB_READ_ONLY", "true")
-    assert "--read-only" in wrapper.upstream_command()

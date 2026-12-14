@@ -169,7 +169,7 @@ us-central1-docker.pkg.dev/genuine-flight-317411/mcp/multi-aws-api-mcp-server:2.
 **How the Docker image works:**
 1. Uses `python:3.13-alpine` as base (no Supergateway/Node)
 2. Installs the AWS MCP server package (+ `boto3`/`pyyaml` for `wrapper.py`)
-3. `wrapper.py` sets up per-account profiles, then runs the server with `AWS_API_MCP_TRANSPORT=streamable-http` on loopback; `mcp_auth_proxy.py` serves `/mcp` on port 8000 and checks `MCP_AUTH_TOKEN` on every request. `READ_OPERATIONS_ONLY=true` is the image default
+3. `wrapper.py` sets up per-account profiles, then runs the server with `AWS_API_MCP_TRANSPORT=streamable-http` on loopback; `mcp_auth_proxy.py` serves `/mcp` on port 8000 and checks `MCP_AUTH_TOKEN` on every request.
 4. Holmes connects to it as a remote MCP server at `http://<service>:8000/mcp`
 
 **To build your own:**

@@ -36,8 +36,7 @@ ENV AWS_MCP_SERVER_CMD="python3 -m awslabs.aws_api_mcp_server.server" \
     AWS_API_MCP_TRANSPORT=streamable-http \
     AWS_API_MCP_HOST=127.0.0.1 \
     AWS_API_MCP_PORT=8001 \
-    AUTH_TYPE=no-auth \
-    READ_OPERATIONS_ONLY=true
+    AUTH_TYPE=no-auth
 
 # Runs as root: wrapper.py writes the assumed-role credentials to /root/.aws.
 EXPOSE 8000

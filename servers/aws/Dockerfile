@@ -27,8 +27,7 @@ COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:
 ENV AWS_API_MCP_TRANSPORT=streamable-http \
     AWS_API_MCP_HOST=127.0.0.1 \
     AWS_API_MCP_PORT=8001 \
-    AUTH_TYPE=no-auth \
-    READ_OPERATIONS_ONLY=true
+    AUTH_TYPE=no-auth
 
 # Run as a non-root user (least privilege; the server's workdir lives under /tmp).
 RUN adduser -D -u 1000 mcp

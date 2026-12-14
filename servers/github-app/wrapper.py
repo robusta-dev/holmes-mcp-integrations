@@ -27,10 +27,8 @@ def relayable(headers):
 
 
 def inbound(headers):
-    """Client headers forwarded upstream. The X-MCP-* headers select github-mcp-server's
-    toolsets and read-only mode per request, so they stay with the deployment's settings."""
-    return {k: v for k, v in relayable(headers).items()
-            if k.lower() != "authorization" and not k.lower().startswith("x-mcp-")}
+    """Client headers forwarded upstream, minus the Authorization header the proxy replaces."""
+    return {k: v for k, v in relayable(headers).items() if k.lower() != "authorization"}
 
 
 def configured_auth_token():
@@ -109,12 +107,8 @@ def build_tokens():
 
 
 def upstream_command():
-    """github-mcp-server reads GITHUB_TOOLSETS and GITHUB_TOOLS from the environment itself;
-    read-only mode is on unless GITHUB_READ_ONLY=false."""
-    command = ["github-mcp-server", "http", "--port", UPSTREAM_PORT, "--listen-host", "127.0.0.1"]
-    if os.environ.get("GITHUB_READ_ONLY", "true").strip().lower() != "false":
-        command.append("--read-only")
-    return command
+    """github-mcp-server reads GITHUB_TOOLSETS and GITHUB_TOOLS from the environment itself."""
+    return ["github-mcp-server", "http", "--port", UPSTREAM_PORT, "--listen-host", "127.0.0.1"]
 
 
 def main():
