@@ -44,13 +44,13 @@ docker run -d -p 127.0.0.1:8000:8000 \
   -e MCP_AUTH_TOKEN \
   -e GITHUB_APP_ID=<APP_ID> \
   -e GITHUB_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)" \
-  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.1
+  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.0
 
 # PAT auth (fallback)
 docker run -d -p 127.0.0.1:8000:8000 \
   -e MCP_AUTH_TOKEN \
   -e GITHUB_PERSONAL_ACCESS_TOKEN=ghp_... \
-  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.1
+  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.0
 ```
 
 The MCP endpoint is `http://<host>:8000/mcp`; `/healthz` and `/readyz` are served by the proxy and need no token.
