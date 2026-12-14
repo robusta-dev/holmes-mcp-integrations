@@ -58,7 +58,7 @@ The MCP endpoint is `http://<host>:8000/mcp`; `/healthz` and `/readyz` are serve
 | Variable | Default | |
 |---|---|---|
 | `MCP_AUTH_TOKEN` | *(required)* | bearer token every request to `:8000` must carry; the container exits without one |
-| `MCP_AUTH_DISABLED` | `false` | `true` serves without a token when none is set (local testing only) |
+| `MCP_AUTH_DISABLED` | `false` | `true` serves without a token (local testing only) |
 | `GITHUB_READ_ONLY` | `true` | `false` also exposes github-mcp-server's write tools |
 | `GITHUB_TOOLSETS`, `GITHUB_TOOLS` | upstream defaults | toolset / tool allowlist, read by github-mcp-server |
 

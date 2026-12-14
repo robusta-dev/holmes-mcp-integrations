@@ -159,8 +159,6 @@ kubectl get secret prefect-mcp-credentials
 kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
   curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
   http://prefect-mcp:8000/sse
-# holmes-mcp-auth is the Secret from the setup above; if the deployment reads the
-# Holmes chart's <release>-mcp-auth-token instead, read the token from that one.
 
 # Check service endpoints
 kubectl get endpoints prefect-mcp

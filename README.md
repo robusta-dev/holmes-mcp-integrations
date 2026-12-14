@@ -111,8 +111,7 @@ us-central1-docker.pkg.dev/genuine-flight-317411/mcp/
    # ... your server setup
    ```
    Every image requires the `MCP_AUTH_TOKEN` bearer token on each request and
-   exits without one (`MCP_AUTH_DISABLED=true` serves without a token when
-   none is set; a set token is always checked). The
+   exits without one (`MCP_AUTH_DISABLED=true` is the explicit opt-out). The
    supergateway base image checks it in-process; a server that speaks HTTP
    itself runs on loopback behind `servers/mcp-auth-proxy` (see
    `servers/aws/Dockerfile`). The Holmes chart creates the token

@@ -44,19 +44,8 @@ spec:
             memory: "256Mi"
             cpu: "500m"
 
-        # kubelet probes from the node, which a loopback listener does not
-        # answer, so liveness runs inside the container; the image has bash
-        # but no curl. Readiness is the proxy's /healthz below.
-        livenessProbe:
-          exec:
-            command:
-            - bash
-            - -c
-            - 'exec 3<>/dev/tcp/127.0.0.1/8001; printf "GET /healthz HTTP/1.0\r\n\r\n" >&3; head -1 <&3 | grep -q " 200 "'
-          initialDelaySeconds: 15
-          periodSeconds: 30
-          timeoutSeconds: 10
-          failureThreshold: 3
+        # Probed through the proxy sidecar's /healthz below: kubelet connects
+        # to the pod IP, which a loopback listener does not answer.
 
         securityContext:
           runAsNonRoot: true
@@ -90,10 +79,11 @@ spec:
           limits:
             memory: "128Mi"
             cpu: "200m"
-        # /healthz needs no token and is answered by mcp-grafana, so readiness
-        # covers the whole path; liveness checks only this container's listener.
+        # /healthz needs no token and is answered by mcp-grafana, so this
+        # covers both containers.
         livenessProbe:
-          tcpSocket:
+          httpGet:
+            path: /healthz
             port: 8000
           initialDelaySeconds: 15
           periodSeconds: 30

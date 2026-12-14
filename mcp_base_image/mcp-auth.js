@@ -3,8 +3,7 @@
 // patch-supergateway-auth.sh after `const app = express()` in each gateway.
 //
 // MCP_AUTH_TOKEN      the token every request must carry as `Authorization: Bearer <token>`
-// MCP_AUTH_DISABLED   "true" serves without a token when none is set (a set
-//                     token is always checked); anything else with an empty
+// MCP_AUTH_DISABLED   "true" serves without a token; anything else with an empty
 //                     token stops the process at startup
 // Health endpoints (--healthEndpoint) stay open so probes need no token, and
 // so does OPTIONS: a CORS preflight carries no Authorization header and the

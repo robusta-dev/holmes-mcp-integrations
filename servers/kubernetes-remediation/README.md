@@ -126,7 +126,7 @@ Server guards on `run_kubectl_command` (defense in depth, independent of approva
 | `KUBECTL_TIMEOUT` | `60` | per-command timeout (s) |
 | `LOG_LEVEL` | `INFO` | logging |
 | `MCP_AUTH_TOKEN` | *(required)* | bearer token required on every HTTP-transport request; the server exits without one |
-| `MCP_AUTH_DISABLED` | `false` | `true` serves the HTTP transport without a token when none is set (local testing only) |
+| `MCP_AUTH_DISABLED` | `false` | `true` serves the HTTP transport without a token (local testing only) |
 | `GPU_DIAG_ENABLED` | `false` | **opt-in**: enable the GPU node diagnostics tool (it launches privileged host-mount pods) |
 | `DCGM_ENABLED` | `false` | **opt-in**: enable the `dcgm_*` checks — when enabled, `dcgmi` (with its `nv-hostengine` service) is assumed installed on the host and runs via `chroot /host` like every other check |
 | `GPU_DIAG_DCGM_MAX_DIAG_LEVEL` | `1` | highest `dcgmi diag -r <level>` allowed (levels 2–3 run long; 3 stress-tests the GPU) |
