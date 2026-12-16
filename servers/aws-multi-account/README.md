@@ -24,7 +24,7 @@ Holmes → Remote MCP (Streamable HTTP, /mcp) → wrapper.py (per-account profil
 - **`Dockerfile`** - Runs the AWS MCP server (via `wrapper.py`) with its native MCP Streamable HTTP transport
   - Base image: `python:3.13-alpine` (no Supergateway/Node)
   - Installs the `awslabs.aws-api-mcp-server` package (+ `boto3`/`pyyaml` for `wrapper.py`)
-  - Exposes port 8000 and serves Streamable HTTP at `/mcp`
+  - Exposes port 8000 and serves Streamable HTTP at `/mcp` behind [`mcp-auth-proxy`](../mcp-auth-proxy): every request must carry the `MCP_AUTH_TOKEN` bearer token, which the Holmes chart creates and sends (`mcpAddons.auth`)
   - `wrapper.py` sets up per-account profiles, then launches the server (transport configured via `AWS_API_MCP_*` env)
 
 - **`aws-mcp-iam-policy.json`** - Comprehensive IAM policy with read-only permissions for AWS services
@@ -169,7 +169,7 @@ us-central1-docker.pkg.dev/genuine-flight-317411/mcp/multi-aws-api-mcp-server:2.
 **How the Docker image works:**
 1. Uses `python:3.13-alpine` as base (no Supergateway/Node)
 2. Installs the AWS MCP server package (+ `boto3`/`pyyaml` for `wrapper.py`)
-3. `wrapper.py` sets up per-account profiles, then runs the server with `AWS_API_MCP_TRANSPORT=streamable-http`, serving `/mcp` on port 8000
+3. `wrapper.py` sets up per-account profiles, then runs the server with `AWS_API_MCP_TRANSPORT=streamable-http` on loopback; `mcp_auth_proxy.py` serves `/mcp` on port 8000 and checks `MCP_AUTH_TOKEN` on every request.
 4. Holmes connects to it as a remote MCP server at `http://<service>:8000/mcp`
 
 **To build your own:**

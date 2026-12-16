@@ -726,22 +726,24 @@ class BearerAuthMiddleware:
 
 
 def build_http_app():
-    """Build the ASGI app for the HTTP transport, wrapping it with bearer-token
-    auth when MCP_AUTH_TOKEN is set. Unset keeps the pre-1.2.0 behavior
-    (unauthenticated) so existing manual deployments don't break on upgrade."""
+    """Build the ASGI app for the HTTP transport behind bearer-token auth.
+    MCP_AUTH_TOKEN is required; MCP_AUTH_DISABLED=true is the explicit opt-out."""
     app = mcp.http_app()
     token = os.getenv("MCP_AUTH_TOKEN", "")
     if token:
         logger.info("HTTP transport authentication enabled (MCP_AUTH_TOKEN is set)")
         return BearerAuthMiddleware(app, token)
-    logger.warning(
-        "MCP_AUTH_TOKEN is not set — the HTTP transport accepts UNAUTHENTICATED "
-        "requests, giving anyone who can reach this port the full tool surface "
-        "with this pod's ServiceAccount RBAC. Set MCP_AUTH_TOKEN (the Holmes "
-        "Helm chart does this automatically) or restrict access with a "
-        "NetworkPolicy."
+    if os.getenv("MCP_AUTH_DISABLED", "").strip().lower() == "true":
+        logger.warning(
+            "MCP_AUTH_DISABLED=true — the HTTP transport accepts UNAUTHENTICATED "
+            "requests, giving anyone who can reach this port the full tool surface "
+            "with this pod's ServiceAccount RBAC."
+        )
+        return app
+    raise SystemExit(
+        "MCP_AUTH_TOKEN is not set. Set it (the Holmes Helm chart does this "
+        "automatically), or set MCP_AUTH_DISABLED=true to serve without one."
     )
-    return app
 
 
 # ─────────────────────────────────────────────────────────────────────────────

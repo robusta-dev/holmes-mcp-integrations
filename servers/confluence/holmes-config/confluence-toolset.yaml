@@ -4,8 +4,8 @@ mcp_servers:
     config:
       url: "http://confluence-mcp.default.svc.cluster.local:8000/sse"
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     llm_instructions: |
       Use the Confluence MCP to search and retrieve documentation.
       Before every investigation, search confluence for matching runbooks

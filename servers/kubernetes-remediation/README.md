@@ -125,7 +125,8 @@ Server guards on `run_kubectl_command` (defense in depth, independent of approva
 | `KUBECTL_ALLOW_ARBITRARY_COMMANDS` | `true` | enable the approval-gated fallback |
 | `KUBECTL_TIMEOUT` | `60` | per-command timeout (s) |
 | `LOG_LEVEL` | `INFO` | logging |
-| `MCP_AUTH_TOKEN` | *(unset)* | bearer token required on every HTTP-transport request; unset = unauthenticated (a startup warning is logged) |
+| `MCP_AUTH_TOKEN` | *(required)* | bearer token required on every HTTP-transport request; the server exits without one |
+| `MCP_AUTH_DISABLED` | `false` | `true` serves the HTTP transport without a token (local testing only) |
 | `GPU_DIAG_ENABLED` | `false` | **opt-in**: enable the GPU node diagnostics tool (it launches privileged host-mount pods) |
 | `DCGM_ENABLED` | `false` | **opt-in**: enable the `dcgm_*` checks — when enabled, `dcgmi` (with its `nv-hostengine` service) is assumed installed on the host and runs via `chroot /host` like every other check |
 | `GPU_DIAG_DCGM_MAX_DIAG_LEVEL` | `1` | highest `dcgmi diag -r <level>` allowed (levels 2–3 run long; 3 stress-tests the GPU) |
@@ -307,17 +308,22 @@ shell-metacharacter rejection, and the flag-injection check still apply.
 
 ## Quick Start
 
+Run every command below with `-n <namespace>`, the namespace HolmesGPT runs
+in: the manifests carry no namespace, and the NetworkPolicy admits only pods of
+that namespace.
+
 ```bash
-# 1. Build the Docker image
-docker build -t kubernetes-remediation-mcp:1.3.1 .
+# 1. The token HolmesGPT presents on every request (skip if the Holmes chart
+#    already created holmes-mcp-auth for another integration)
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
 
-# 2. Deploy the scoped RBAC (ServiceAccount + ClusterRole + binding, no cluster-admin)
-kubectl apply -f rbac.yaml
+# 2. Deploy the scoped RBAC (ServiceAccount + ClusterRole + binding, no cluster-admin).
+#    The ClusterRoleBinding names the ServiceAccount's namespace, which -n does not set.
+sed 's/namespace: default/namespace: <namespace>/' rbac.yaml | kubectl apply -f - -n <namespace>
 
-# 3. Deploy the MCP server (and optionally lock ingress to HolmesGPT)
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
-kubectl apply -f networkpolicy.yaml
+# 3. Deploy the MCP server and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>
 
 # 4. Contain diagnostic pods' egress (metadata/link-local, external hosts).
 #    NetworkPolicy is namespaced: apply this to EVERY namespace the agent may
@@ -325,8 +331,12 @@ kubectl apply -f networkpolicy.yaml
 kubectl apply -f diagnostic-pod-networkpolicy.yaml -n <namespace>
 
 # 5. Verify it's running
-kubectl get pods -l app=kubernetes-remediation-mcp
+kubectl get pods -l app=kubernetes-remediation-mcp -n <namespace>
 ```
+
+Then give HolmesGPT the token (see [HTTP transport
+authentication](#http-transport-authentication)). To build the image yourself:
+`docker build -t kubernetes-remediation-mcp:1.6.0 .`
 
 ## RBAC
 
@@ -342,36 +352,36 @@ With `--transport http` the server exposes its full tool surface — including
 cluster mutations running under the pod's elevated ServiceAccount — to anyone
 who can reach the port, and the human-approval gate for `run_kubectl_command`
 lives in the HolmesGPT client, so it only binds callers that go through
-HolmesGPT. Set `MCP_AUTH_TOKEN` to require `Authorization: Bearer <token>` on
-every request (compared in constant time; anything else gets `401`).
+HolmesGPT. Every request must therefore carry `Authorization: Bearer <token>`
+matching `MCP_AUTH_TOKEN` (compared in constant time; anything else gets `401`),
+and the server refuses to start without the variable. `MCP_AUTH_DISABLED=true`
+is the explicit opt-out for local testing.
 
-The Holmes Helm chart (`mcpAddons.kubernetesRemediation`) generates a
-per-release token Secret and wires both sides automatically. For manual
-deployments, create a Secret and mount it on this pod as `MCP_AUTH_TOKEN`
-(see the commented block in `deployment.yaml`), then send the same value from
-Holmes via the toolset's `extra_headers`:
+The Holmes Helm chart (`mcpAddons.auth`) creates one token Secret per release
+and wires both sides of every MCP addon automatically. For manual deployments,
+`deployment.yaml` reads the token from the `holmes-mcp-auth` Secret created in
+the Quick Start; mount the same Secret on the HolmesGPT pod as `MCP_AUTH_TOKEN`
+and send it from the toolset's `extra_headers`:
 
 ```yaml
 mcp_servers:
   kubernetes_remediation:
     config:
-      url: "http://kubernetes-remediation-mcp.default.svc.cluster.local:8000/mcp"
+      url: "http://kubernetes-remediation-mcp.<namespace>.svc.cluster.local:8000/mcp"
       mode: streamable-http
       extra_headers:
-        Authorization: "Bearer {{ env.K8S_REMEDIATION_MCP_TOKEN }}"
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
 ```
-
-When `MCP_AUTH_TOKEN` is unset the server behaves exactly as before (no
-authentication) so existing deployments keep working — but then a
-NetworkPolicy is the only thing between the port and the cluster.
 
 ## NetworkPolicy
 
 `networkpolicy.yaml` is ingress-only and locks inbound traffic to HolmesGPT
-(`app: holmes`). It restricts only ingress, so it can never break the MCP
-server → apiserver path. It is inert where the CNI doesn't enforce
-NetworkPolicy. Verify the HolmesGPT pod label matches your deployment before
-relying on enforcement.
+pods (`app: holmes`) in the server's own namespace. It restricts only ingress,
+so it can never break the MCP server → apiserver path. It is inert where the
+CNI doesn't enforce NetworkPolicy, which is why the bearer token above is
+required rather than optional: the policy narrows who can reach the port, the
+token decides who can use it. Verify the HolmesGPT pod label matches your
+deployment before relying on enforcement.
 
 `diagnostic-pod-networkpolicy.yaml` is egress-only and applies to the short-lived
 pods created by `run_preapproved_diagnostic_image` (selected by the

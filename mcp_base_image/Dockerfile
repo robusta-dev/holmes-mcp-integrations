@@ -38,12 +38,12 @@ RUN NODE_VERSION=20.20.2 && \
 # TODO: move this image to a supported Node LTS (Node 20 went EOL 2026-04-30),
 # then drop the ^11 pin.
 # Patched here:
-# - minimatch, tar: general updates
+# - minimatch, tar: general updates. tar stays on 7.x: 8.x needs Node 22.
 # - picomatch (CVE-2026-33671)
 # - brace-expansion (CVE-2026-33750)
 RUN npm install -g npm@^11 && \
     cd /tmp && \
-    npm pack minimatch@^10.2.6 && npm pack tar@latest && npm pack picomatch@latest && npm pack brace-expansion@latest && \
+    npm pack minimatch@^10.2.6 && npm pack tar@^7 && npm pack picomatch@latest && npm pack brace-expansion@latest && \
     cd /usr/local/lib/node_modules/npm/node_modules/minimatch && \
     tar xzf /tmp/minimatch-*.tgz --strip-components=1 && \
     cd /usr/local/lib/node_modules/npm/node_modules/tar && \
@@ -58,7 +58,7 @@ RUN npm install -g npm@^11 && \
 # - @modelcontextprotocol/sdk (CVE-2026-25536)
 # - @isaacs/brace-expansion (CVE-2026-25547)
 # - qs (CVE-2025-15284)
-# - cross-spawn (CVE-2024-21538)
+# - cross-spawn (CVE-2024-21538); stays on 7.x with tar, both need Node 22 past that
 # - esbuild 0.27.7 → 0.28.1 (GHSA-gv7w-rqvm-qjhr)
 # - fast-uri 3.1.3 → 3.1.5 (CVE-2026-16221, CVE-2026-18446)
 # - ip-address 10.2.0 → 10.3.1 (CVE-2026-69192, CVE-2026-54272, CVE-2026-69198)
@@ -71,7 +71,7 @@ RUN npm install -g npm@^11 && \
 # and 1.19.15 / 4.12.34 already carry the fixes.
 RUN cd /usr/local/lib/node_modules/supergateway && \
     npm install @modelcontextprotocol/sdk@latest @isaacs/brace-expansion@latest qs@latest \
-    minimatch@latest tar@latest cross-spawn@latest esbuild@latest \
+    minimatch@latest tar@^7 cross-spawn@^7 esbuild@latest \
     fast-uri@^3.1.5 ip-address@^10.3.1 hono@^4.12.34 @hono/node-server@^1.19.15 \
     proxy-addr@^2.0.8 body-parser@^1.20.9 && \
     sed -i 's/"prev-modelcontextprotocol-sdk": "npm:@modelcontextprotocol\/sdk@[^"]*"/"prev-modelcontextprotocol-sdk": "npm:@modelcontextprotocol\/sdk@latest"/' package.json && \
@@ -93,7 +93,7 @@ RUN cd /tmp && \
     rm -rf /tmp/*.tgz
 
 # Also update cross-spawn in npm's global node_modules (CVE-2024-21538)
-RUN cd /tmp && npm pack cross-spawn@latest && \
+RUN cd /tmp && npm pack cross-spawn@^7 && \
     for dir in $(find /usr/local/lib/node_modules -name cross-spawn -type d 2>/dev/null); do \
         tar xzf /tmp/cross-spawn-*.tgz --strip-components=1 -C "$dir" 2>/dev/null || true; \
     done && \
@@ -133,3 +133,13 @@ COPY patch-supergateway-sse-transport.sh /tmp/
 RUN chmod +x /tmp/patch-supergateway-sse-transport.sh && \
     /tmp/patch-supergateway-sse-transport.sh && \
     rm /tmp/patch-supergateway-sse-transport.sh
+
+# Require a bearer token on every request supergateway serves.
+# mcp-auth.js is installed as supergateway/dist/lib/mcpAuth.js and registered
+# first on each stdio→HTTP gateway's Express app. The process exits at startup
+# when MCP_AUTH_TOKEN is empty unless MCP_AUTH_DISABLED=true. Version-pinned.
+COPY mcp-auth.js /tmp/mcp-auth.js
+COPY patch-supergateway-auth.sh /tmp/
+RUN chmod +x /tmp/patch-supergateway-auth.sh && \
+    /tmp/patch-supergateway-auth.sh /tmp/mcp-auth.js && \
+    rm /tmp/patch-supergateway-auth.sh /tmp/mcp-auth.js

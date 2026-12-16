@@ -8,4 +8,4 @@ az cloud register -n Topaz --cloud-config @/tests/topaz-cloud.json >/dev/null
 az cloud set -n Topaz
 az login -u topazadmin@topaz.local.dev -p admin --allow-no-subscriptions -o none 2>/dev/null
 az group create -n mcp-test-rg -l westeurope -o none
-exec azure-api-mcp "$@"
+exec python3 /app/mcp_auth_proxy.py -- azure-api-mcp "$@"

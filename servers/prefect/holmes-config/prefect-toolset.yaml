@@ -14,8 +14,8 @@ mcp_servers:
     config:
       url: "http://prefect-mcp.default.svc.cluster.local:8000/sse"
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     llm_instructions: |
       Use Prefect tools to investigate workflow failures, check flow run status, and troubleshoot orchestration issues.
       When investigating a failed flow run:

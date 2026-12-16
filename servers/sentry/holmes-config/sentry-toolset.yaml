@@ -13,7 +13,7 @@ mcp_servers:
   sentry:
     description: "Sentry error tracking and monitoring"
     config:
-      url: "http://sentry-mcp.default.svc.cluster.local:8000/sse"
+      url: "http://sentry-mcp.<namespace>.svc.cluster.local:8000/sse"  # the namespace the server was deployed to
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"

@@ -12,6 +12,10 @@ on:
         description: Build this PR's supergateway_base locally, for Dockerfiles that pin it by registry tag
         type: boolean
         default: false
+      build-proxy:
+        description: Build this PR's mcp-auth-proxy locally, for Dockerfiles that copy it by registry tag
+        type: boolean
+        default: false
       kind:
         description: Create the kind cluster the kubernetes servers run against
         type: boolean
@@ -37,6 +41,12 @@ jobs:
         run: |
           version=$(grep '^version:' mcp_base_image/auto-build-config.yaml | cut -d'"' -f2)
           docker build -t us-central1-docker.pkg.dev/genuine-flight-317411/mcp/supergateway_base:$version mcp_base_image
+
+      - name: Build proxy image
+        if: inputs.build-proxy
+        run: |
+          version=$(grep '^version:' servers/mcp-auth-proxy/auto-build-config.yaml | cut -d'"' -f2)
+          docker build -t us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:$version servers/mcp-auth-proxy
 
       # The tests read its kubeconfig with kind get kubeconfig
       - name: Create kind cluster

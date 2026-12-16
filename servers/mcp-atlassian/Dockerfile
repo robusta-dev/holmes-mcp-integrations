@@ -35,4 +35,11 @@ RUN uv pip install --python /app/.venv/bin/python --upgrade \
 RUN rm -rf /usr/local/lib/python3.13/site-packages/pip /usr/local/lib/python3.13/site-packages/pip-*.dist-info \
       /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.13
 
+# mcp-atlassian listens on loopback behind mcp_auth_proxy.py, which serves the
+# pod's port and requires MCP_AUTH_TOKEN on every request (see entrypoint.sh).
+COPY --from=us-central1-docker.pkg.dev/genuine-flight-317411/mcp/mcp-auth-proxy:1.0.1 /app/mcp_auth_proxy.py /app/
+COPY entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh
+
 USER app
+ENTRYPOINT ["/app/entrypoint.sh"]

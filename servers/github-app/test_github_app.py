@@ -1,11 +1,18 @@
+import threading
 import time
 
 import pytest
 import responses
+import uvicorn
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from github_app_auth import AppTokens, TokenError, extract_owner
+import wrapper
+from github_app_auth import AppTokens, TokenError, extract_owner, static_token
 
 API = "https://api.github.com:443"
 ACME = [{"id": 101, "account": {"login": "Acme-Org"}}]
@@ -95,3 +102,83 @@ def test_mint_failure_reports_the_github_message(key):
                   status=401, body='{"message":"Integration not found"}')
     with pytest.raises(TokenError, match="401.*Integration not found"):
         AppTokens("12345", key, pinned="101").token_for(None)
+
+
+# ---- wrapper.py --------------------------------------------------------------
+
+AUTH_TOKEN = "unit-test-token"
+
+
+async def echo(request):
+    return JSONResponse({"path": request.url.path, "headers": dict(request.headers)})
+
+
+@pytest.fixture(scope="module")
+def upstream(monkeypatch_module):
+    import socket
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(Starlette(routes=[Route("/{path:path}", echo, methods=["GET", "POST"])]),
+                                           host="127.0.0.1", port=port, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    monkeypatch_module.setattr(wrapper, "UPSTREAM", f"http://127.0.0.1:{port}")
+    yield
+    server.should_exit = True
+
+
+@pytest.fixture(scope="module")
+def monkeypatch_module():
+    with pytest.MonkeyPatch.context() as mp:
+        yield mp
+
+
+@pytest.fixture
+def client(upstream):
+    with TestClient(wrapper.build_app(static_token("ghs_static"), AUTH_TOKEN)) as c:
+        yield c
+
+
+def test_request_without_token_is_refused_before_github(client):
+    response = client.post("/mcp", json=call({"owner": "acme"}))
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize("authorization", ["Bearer wrong", "Basic " + AUTH_TOKEN, "Bearer ghs_static"])
+def test_other_credentials_are_refused(client, authorization):
+    assert client.post("/mcp", json=call({}), headers={"Authorization": authorization}).status_code == 401
+
+
+def test_health_endpoints_need_no_token(client):
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/readyz").status_code == 200
+
+
+def test_request_with_token_carries_the_github_token_upstream(client):
+    response = client.post("/mcp", json=call({"owner": "acme"}),
+                           headers={"Authorization": "Bearer " + AUTH_TOKEN, "X-MCP-Readonly": "false",
+                                    "X-MCP-Toolsets": "all", "X-Trace": "kept"})
+    assert response.status_code == 200
+    headers = response.json()["headers"]
+    assert headers["authorization"] == "Bearer ghs_static"
+    assert headers["x-trace"] == "kept"
+    assert headers["x-mcp-toolsets"] == "all"
+
+
+def test_empty_token_serves_everything(upstream):
+    with TestClient(wrapper.build_app(static_token("ghs_static"))) as c:
+        assert c.post("/mcp", json=call({})).status_code == 200
+
+
+def test_configured_auth_token(monkeypatch):
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("MCP_AUTH_DISABLED", raising=False)
+    with pytest.raises(SystemExit):
+        wrapper.configured_auth_token()
+    monkeypatch.setenv("MCP_AUTH_DISABLED", "true")
+    assert wrapper.configured_auth_token() == ""
+    monkeypatch.setenv("MCP_AUTH_TOKEN", "t")
+    assert wrapper.configured_auth_token() == "t"

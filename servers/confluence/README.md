@@ -60,9 +60,18 @@ Edit `deployment.yaml` to:
 
 ### 3. Deploy
 
+Run every `kubectl` command below with `-n <namespace>`, the namespace HolmesGPT
+runs in: the manifests carry no namespace, and `networkpolicy.yaml` admits only
+HolmesGPT pods of the namespace it is applied to.
+
 ```bash
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
+# The bearer token HolmesGPT presents on every MCP request. One Secret serves
+# every manually deployed MCP server in the namespace; skip if it exists.
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
+
+# Deploy the MCP server and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>
 ```
 
 ### 4. Verify
@@ -74,9 +83,13 @@ kubectl get pods -l app=confluence-mcp
 # Check logs
 kubectl logs -l app=confluence-mcp
 
-# Test connectivity
-kubectl run curl --image=curlimages/curl --rm -it --restart=Never -- \
-  curl -s http://confluence-mcp:8000/health
+# Test connectivity. The pod carries the label the NetworkPolicy admits and
+# the token the server requires; the first SSE line is "event: endpoint".
+kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
+  curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
+  http://confluence-mcp:8000/sse
+# holmes-mcp-auth is the Secret created above. If the deployment reads the Holmes
+# chart's <release>-mcp-auth-token instead, read the token from that Secret.
 ```
 
 ## Holmes Integration
@@ -89,15 +102,32 @@ mcp_servers:
   confluence-mcp:
     description: "Confluence documentation search and retrieval"
     config:
-      url: "http://confluence-mcp.default.svc.cluster.local:8000/sse"
+      url: "http://confluence-mcp.<namespace>.svc.cluster.local:8000/sse"
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     llm_instructions: |
       Use the Confluence MCP to search and retrieve documentation.
       Before every investigation, search confluence for matching runbooks
 ```
 
+HolmesGPT must send the same token on every request. Mount the Secret on the
+Holmes pod and reference it from the toolset's `extra_headers`:
+
+```yaml
+# Holmes helm values
+additionalEnvVars:
+  - name: MCP_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: holmes-mcp-auth
+        key: token
+```
+
+If the Holmes chart already deploys an MCP addon (`mcpAddons.*`), it mounts
+`MCP_AUTH_TOKEN` on the Holmes pod itself from its own Secret,
+`<release>-mcp-auth-token`: skip `additionalEnvVars` and point this
+deployment's `secretKeyRef` at that Secret instead.
 
 ## Tools
 
@@ -129,6 +159,8 @@ If Jira credentials are configured, these tools become available:
 ## Configuration
 
 ### Environment Variables
+
+`MCP_AUTH_TOKEN` (required) is the bearer token every MCP request must carry; the container exits without it (`MCP_AUTH_DISABLED=true` serves without one, for local testing only). The image runs `mcp-atlassian` on loopback behind [`mcp-auth-proxy`](../mcp-auth-proxy), so the `--host`/`--port` arguments are not used; `PORT` sets the port the pod exposes.
 
 | Variable | Description | Required |
 |----------|-------------|----------|
@@ -184,7 +216,7 @@ Confluence Query Language (CQL) examples:
 
 1. **Credentials** - Store API tokens in Kubernetes Secrets, never in plain text
 2. **Read-only Mode** - Use `ENABLED_TOOLS` to restrict to read-only operations
-3. **Network Policies** - Consider restricting access to the MCP server pod
+3. **Network Policies** - `networkpolicy.yaml` admits only HolmesGPT pods of the namespace to port 8000. It is inert on a CNI that does not enforce NetworkPolicy, so the bearer token above is required rather than optional
 4. **API Token Scope** - Use tokens with minimal necessary permissions
 5. **Audit** - Enable logging to track API calls
 

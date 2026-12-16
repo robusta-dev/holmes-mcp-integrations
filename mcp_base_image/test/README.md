@@ -14,7 +14,7 @@ Run the test against the latest published base image:
 
 1. Builds a test image using the base image
 2. Starts a container with a simple MCP server
-3. Establishes an SSE connection
+3. Checks a request without `MCP_AUTH_TOKEN` is refused, then opens an SSE connection with it
 4. Sends an MCP initialize request
 5. Verifies the server responds correctly
 

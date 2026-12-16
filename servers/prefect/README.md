@@ -38,20 +38,29 @@ The prefect-mcp server is pre-installed at Docker build time (no runtime network
 1. Use your Prefect server URL (e.g., `http://prefect-server:4200/api`)
 2. API key is optional unless you've configured authentication
 
+Run every `kubectl` command in this guide with `-n <namespace>`, the namespace
+HolmesGPT runs in: the manifests carry no namespace, and `networkpolicy.yaml`
+admits only HolmesGPT pods of the namespace it is applied to.
+
 ```bash
 # Edit secret.yaml with your actual credentials first
-kubectl apply -f secret.yaml
+kubectl apply -f secret.yaml -n <namespace>
 ```
 
 ### 2. Deploy the MCP server
 
 ```bash
-kubectl apply -f deployment.yaml
-kubectl apply -f service.yaml
+# The bearer token HolmesGPT presents on every MCP request. One Secret serves
+# every manually deployed MCP server in the namespace; skip if it exists.
+kubectl create secret generic holmes-mcp-auth \
+  --from-literal=token="$(openssl rand -hex 32)" -n <namespace>
+
+# Deploy the MCP server and lock ingress to HolmesGPT
+kubectl apply -f deployment.yaml -f service.yaml -f networkpolicy.yaml -n <namespace>
 
 # Verify it's running
-kubectl get pods -l app=prefect-mcp
-kubectl logs -l app=prefect-mcp
+kubectl get pods -l app=prefect-mcp -n <namespace>
+kubectl logs -l app=prefect-mcp -n <namespace>
 ```
 
 ### 3. Configure Holmes
@@ -63,10 +72,10 @@ mcp_servers:
   prefect:
     description: "Prefect workflow orchestration and monitoring"
     config:
-      url: "http://prefect-mcp.default.svc.cluster.local:8000/sse"
+      url: "http://prefect-mcp.<namespace>.svc.cluster.local:8000/sse"
       mode: sse
-      headers:
-        Content-Type: "application/json"
+      extra_headers:
+        Authorization: "Bearer {{ env.MCP_AUTH_TOKEN }}"
     llm_instructions: |
       Use Prefect tools to investigate workflow failures, check flow run status, and troubleshoot orchestration issues.
       When investigating a failed flow run:
@@ -76,11 +85,29 @@ mcp_servers:
         4. Look at recent runs of the same flow to identify patterns
 ```
 
-**Note:** Update the namespace in the URL if deploying to a different namespace (e.g., `prefect-mcp.monitoring.svc.cluster.local`).
+HolmesGPT must send the same token on every request. Mount the Secret on the
+Holmes pod and reference it from the toolset's `extra_headers`:
+
+```yaml
+# Holmes helm values
+additionalEnvVars:
+  - name: MCP_AUTH_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: holmes-mcp-auth
+        key: token
+```
+
+If the Holmes chart already deploys an MCP addon (`mcpAddons.*`), it mounts
+`MCP_AUTH_TOKEN` on the Holmes pod itself from its own Secret,
+`<release>-mcp-auth-token`: skip `additionalEnvVars` and point this
+deployment's `secretKeyRef` at that Secret instead.
 
 ## Configuration
 
 ### Environment Variables
+
+`MCP_AUTH_TOKEN` (required) is the bearer token every MCP request must carry; the container exits without it (`MCP_AUTH_DISABLED=true` serves without one, for local testing only).
 
 | Variable | Description | Required |
 |----------|-------------|----------|
@@ -99,7 +126,7 @@ mcp_servers:
 
 1. **Credentials** - Store API keys in Kubernetes Secrets, never in plain text
 2. **API Key Scope** - Use minimal permissions required for your use case
-3. **Network Policies** - Consider restricting access to the MCP server pod
+3. **Network Policies** - `networkpolicy.yaml` admits only HolmesGPT pods of the namespace to port 8000. It is inert on a CNI that does not enforce NetworkPolicy, so the bearer token above is required rather than optional
 4. **Key Rotation** - Rotate API keys periodically and update the Kubernetes Secret
 5. **Air-gapped** - The Docker image has all dependencies pre-installed; no outbound network access is needed at runtime
 
@@ -127,9 +154,13 @@ kubectl get secret prefect-mcp-credentials
 ### Connection Issues
 
 ```bash
-# Test from within the cluster
-kubectl run curl --image=curlimages/curl --rm -it --restart=Never -- \
-  curl -v http://prefect-mcp:8000/health
+# Test from within the cluster. The pod carries the label the NetworkPolicy
+# admits and the token the server requires; the first SSE line is "event: endpoint".
+kubectl run curl --image=curlimages/curl --rm -it --restart=Never --labels=app=holmes -n <namespace> -- \
+  curl -sN -m 5 -H "Authorization: Bearer $(kubectl get secret holmes-mcp-auth -n <namespace> -o jsonpath='{.data.token}' | base64 -d)" \
+  http://prefect-mcp:8000/sse
+# holmes-mcp-auth is the Secret created above. If the deployment reads the Holmes
+# chart's <release>-mcp-auth-token instead, read the token from that Secret.
 
 # Check service endpoints
 kubectl get endpoints prefect-mcp

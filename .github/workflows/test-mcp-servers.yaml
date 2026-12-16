@@ -19,6 +19,8 @@ jobs:
       confluence: ${{ steps.filter.outputs.confluence }}
       gcp: ${{ steps.filter.outputs.gcp }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
+      aws: ${{ steps.filter.outputs.aws }}
+      proxy: ${{ steps.filter.outputs.proxy }}
     steps:
       - uses: actions/checkout@v4
       # Only image-changing files, not docs, build scripts or auto-build-config.yaml
@@ -35,19 +37,33 @@ jobs:
               - "servers/sentry/Dockerfile"
               - "mcp_base_image/Dockerfile"
               - "mcp_base_image/patch-*.sh"
+              - "mcp_base_image/mcp-auth.js"
             azure:
               - "servers/azure/Dockerfile"
+              - "servers/mcp-auth-proxy/Dockerfile"
+              - "servers/mcp-auth-proxy/mcp_auth_proxy.py"
             prefect:
               - "servers/prefect/Dockerfile"
               - "mcp_base_image/Dockerfile"
               - "mcp_base_image/patch-*.sh"
+              - "mcp_base_image/mcp-auth.js"
             confluence:
               - "servers/mcp-atlassian/Dockerfile"
+              - "servers/mcp-atlassian/entrypoint.sh"
+              - "servers/mcp-auth-proxy/Dockerfile"
+              - "servers/mcp-auth-proxy/mcp_auth_proxy.py"
             gcp:
               - "servers/gcp/*/Dockerfile"
               - "servers/gcp/gcloud/entrypoint.sh"
               - "mcp_base_image/Dockerfile"
               - "mcp_base_image/patch-*.sh"
+              - "mcp_base_image/mcp-auth.js"
+            aws:
+              - "servers/aws/Dockerfile"
+              - "servers/mcp-auth-proxy/Dockerfile"
+              - "servers/mcp-auth-proxy/mcp_auth_proxy.py"
+            proxy:
+              - "servers/mcp-auth-proxy/**"
             kubernetes:
               - "servers/kubernetes-mcp-server/Dockerfile"
               - "servers/kubernetes-remediation/Dockerfile"
@@ -66,7 +82,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install test dependencies
-        run: pip install pytest PyGithub==2.9.1 responses cryptography
+        run: pip install pytest PyGithub==2.9.1 responses cryptography starlette uvicorn httpx
 
       - name: Unit tests
         run: pytest servers/github-app
@@ -95,6 +111,29 @@ jobs:
     uses: ./.github/workflows/test-mcp-server.yaml
     with:
       server: azure
+      build-proxy: true
+
+  # Unit tests of the bearer-token proxy the aws, azure and mcp-atlassian images embed
+  test-proxy:
+    needs: changes
+    if: needs.changes.outputs.proxy == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest starlette uvicorn httpx
+      - run: pytest servers/mcp-auth-proxy -v
+
+  # Listing only (no AWS credentials). TODO: a read-only IAM user (MCP_TEST_AWS_*)
+  test-aws:
+    needs: changes
+    if: needs.changes.outputs.aws == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/test-mcp-server.yaml
+    with:
+      server: aws
+      build-proxy: true
 
   # Runs against a real Prefect server container
   test-prefect:
@@ -112,6 +151,7 @@ jobs:
     uses: ./.github/workflows/test-mcp-server.yaml
     with:
       server: mcp-atlassian
+      build-proxy: true
 
   # TODO: run against a GCP test project once a Viewer-only service account key exists
   test-gcp:

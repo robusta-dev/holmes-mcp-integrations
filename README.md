@@ -61,7 +61,7 @@ The script will:
 
 ### Base Image
 
-The base image (`supergateway_base`) is built first and tagged with both version and `:latest`. All MCP servers depend on this base image. Its config is in `mcp_base_image/auto-build-config.yaml`.
+The base image (`supergateway_base`) is built first and tagged with both version and `:latest`. All supergateway-based MCP servers depend on this base image. Its config is in `mcp_base_image/auto-build-config.yaml`. `servers/mcp-auth-proxy` is the other shared image: the aws, azure and mcp-atlassian Dockerfiles copy the proxy out of it, so build it before them.
 
 ### Build Single Server
 
@@ -110,6 +110,12 @@ us-central1-docker.pkg.dev/genuine-flight-317411/mcp/
    FROM us-central1-docker.pkg.dev/genuine-flight-317411/mcp/supergateway_base:latest
    # ... your server setup
    ```
+   Every image requires the `MCP_AUTH_TOKEN` bearer token on each request and
+   exits without one (`MCP_AUTH_DISABLED=true` is the explicit opt-out). The
+   supergateway base image checks it in-process; a server that speaks HTTP
+   itself runs on loopback behind `servers/mcp-auth-proxy` (see
+   `servers/aws/Dockerfile`). The Holmes chart creates the token
+   (`mcpAddons.auth`) and sends it from Holmes.
 
 3. Add `auto-build-config.yaml`:
    ```yaml

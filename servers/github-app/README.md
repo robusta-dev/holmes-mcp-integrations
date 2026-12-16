@@ -36,19 +36,32 @@ If GitHub App env vars are not set, the image falls back to standard PAT auth:
 ## Usage
 
 ```bash
+# The token every MCP client must send as "Authorization: Bearer <token>"
+export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"
+
 # GitHub App auth, every organization the App is installed on
-docker run -d -p 8000:8000 \
+docker run -d -p 127.0.0.1:8000:8000 \
+  -e MCP_AUTH_TOKEN \
   -e GITHUB_APP_ID=<APP_ID> \
   -e GITHUB_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)" \
-  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.0.0
+  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.0
 
 # PAT auth (fallback)
-docker run -d -p 8000:8000 \
+docker run -d -p 127.0.0.1:8000:8000 \
+  -e MCP_AUTH_TOKEN \
   -e GITHUB_PERSONAL_ACCESS_TOKEN=ghp_... \
-  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.0.0
+  us-central1-docker.pkg.dev/genuine-flight-317411/mcp/github-app-mcp:2.1.0
 ```
 
-The MCP endpoint is `http://<host>:8000/mcp`; `/healthz` and `/readyz` are served by the proxy.
+The MCP endpoint is `http://<host>:8000/mcp`; `/healthz` and `/readyz` are served by the proxy and need no token.
+
+| Variable | Default | |
+|---|---|---|
+| `MCP_AUTH_TOKEN` | *(required)* | bearer token every request to `:8000` must carry; the container exits without one |
+| `MCP_AUTH_DISABLED` | `false` | `true` serves without a token (local testing only) |
+| `GITHUB_TOOLSETS`, `GITHUB_TOOLS` | upstream defaults | toolset / tool allowlist, read by github-mcp-server |
+
+The Holmes Helm chart (`mcpAddons.auth`) creates the token Secret and sends the header from Holmes.
 
 ## Building
 
@@ -59,10 +72,10 @@ The MCP endpoint is `http://<host>:8000/mcp`; `/healthz` and `/readyz` are serve
 ## How It Works
 
 1. `wrapper.py` starts `github-mcp-server http` on localhost with no credentials: its `http` mode is stateless and authenticates every request from the `Authorization` header.
-2. Each request to `:8000` is matched to an organization by `extract_owner()`, which reads the tool call's `owner`/`org`/`organization`/`username`/`user` argument, or an `org:`/`user:`/`repo:` qualifier in a search query. That organization's installation token is minted through PyGithub, cached until 5 minutes before it expires, and sent upstream as the `Authorization` header.
+2. Each request to `:8000` must carry `Authorization: Bearer $MCP_AUTH_TOKEN` (compared in constant time; `401` otherwise, and no GitHub token is minted). The client's `Authorization` header is replaced. The request is then matched to an organization by `extract_owner()`, which reads the tool call's `owner`/`org`/`organization`/`username`/`user` argument, or an `org:`/`user:`/`repo:` qualifier in a search query. That organization's installation token is minted through PyGithub, cached until 5 minutes before it expires, and sent upstream as the `Authorization` header.
 3. Requests naming no organization, or one the App is not installed on, use the first discovered installation. An organization added after startup is discovered the first time a request names it, at most once a minute.
 
-Tests: `pip install pytest responses PyGithub && pytest servers/github-app/`
+Tests: `pip install pytest responses PyGithub starlette uvicorn httpx && pytest servers/github-app/`
 
 ## Difference from `servers/github`
 
