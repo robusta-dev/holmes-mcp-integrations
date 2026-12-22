@@ -81,7 +81,7 @@ clusters:
 
 kubernetes:
   namespace: default
-  service_account: multi-account-mcp-sa
+  service_account: holmes-holmes-service-account  # robusta-holmes-service-account for the Robusta chart
 
 iam:
   role_name: EKSMultiAccountMCPRole
@@ -125,7 +125,7 @@ aws eks describe-cluster --name <cluster-name> --query "cluster.identity.oidc.is
 # Verify the setup
 ./scripts/setup-multi-account-iam.sh verify my-config.yaml
 
-# Teardown (removes all created resources)
+# Teardown (removes the roles; set TEARDOWN_OIDC=true to also remove the OIDC providers)
 ./scripts/setup-multi-account-iam.sh teardown my-config.yaml
 ```
 

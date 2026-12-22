@@ -80,15 +80,16 @@ generate_holmes_config() {
     log_info "Generating Holmes config: $output_file"
     
     cat > "$output_file" <<EOF
-holmes:
-  mcpAddons:
-    aws:
+# Values for the Holmes chart, repeated under "holmes" for the Robusta chart.
+# Each chart ignores the other's key.
+mcpAddons: &mcpAddons
+  aws:
+    enabled: true
+    hosted:
       enabled: true
-      config:
-        region: ${DEFAULT_REGION}
-      multiAccount:
-        enabled: true
-        profiles:
+    multiAccount:
+      enabled: true
+      profiles:
 EOF
     
     local i=0
@@ -98,13 +99,19 @@ EOF
         local desc=$(yq e ".target_accounts[$i].description" "$CONFIG_FILE")
         
         cat >> "$output_file" <<EOF
-          ${profile}:
-            account_id: "${account_id}"
-            role_arn: arn:aws:iam::${account_id}:role/${IAM_ROLE_NAME}
-            description: "${desc}"
+        ${profile}:
+          account_id: "${account_id}"
+          role_arn: arn:aws:iam::${account_id}:role/${IAM_ROLE_NAME}
+          description: "${desc}"
+          region: ${DEFAULT_REGION}
 EOF
         i=$((i+1))
     done
+
+    cat >> "$output_file" <<EOF
+holmes:
+  mcpAddons: *mcpAddons
+EOF
     
     log_success "Generated Holmes config: $output_file"
 }
@@ -157,7 +164,7 @@ setup_oidc() {
             existing=$((existing+1))
         else
             if aws iam create-open-id-connect-provider --url "$url" --client-id-list sts.amazonaws.com \
-                --thumbprint-list 9e99a48a9960b14926bb7f3b02e22da2b0ab7280 --profile "$prof" &>/dev/null; then
+                --thumbprint-list 9e99a48a9960b14926bb7f3b02e22da2b0ab7280 --profile "$prof" >/dev/null; then
                 log_success "    Created"
                 created=$((created+1))
             else
@@ -182,26 +189,49 @@ setup_role() {
     create_trust_policy "$acct" "$trust"
     create_perms_policy "$perms"
     
-        if aws iam get-role --role-name "$IAM_ROLE_NAME" --profile "$prof" &>/dev/null; then
+    if aws iam get-role --role-name "$IAM_ROLE_NAME" --profile "$prof" &>/dev/null; then
         log_warning "Updating..."
-        aws iam update-assume-role-policy --role-name "$IAM_ROLE_NAME" \
-            --policy-document "file://$trust" --profile "$prof" &>/dev/null
+        if ! aws iam update-assume-role-policy --role-name "$IAM_ROLE_NAME" \
+            --policy-document "file://$trust" --profile "$prof" >/dev/null; then
+            log_error "Trust policy not updated"
+            return 1
+        fi
         log_success "Updated trust policy"
     else
-        aws iam create-role --role-name "$IAM_ROLE_NAME" \
+        if ! aws iam create-role --role-name "$IAM_ROLE_NAME" \
             --assume-role-policy-document "file://$trust" \
-            --max-session-duration "$SESSION_DURATION" --profile "$prof" &>/dev/null
+            --max-session-duration "$SESSION_DURATION" --profile "$prof" >/dev/null; then
+            log_error "Role not created"
+            return 1
+        fi
         log_success "Created role"
     fi
     
-    aws iam put-role-policy --role-name "$IAM_ROLE_NAME" \
+    if ! aws iam put-role-policy --role-name "$IAM_ROLE_NAME" \
         --policy-name "$IAM_POLICY_NAME" \
-        --policy-document "file://$perms" --profile "$prof" &>/dev/null
+        --policy-document "file://$perms" --profile "$prof" >/dev/null; then
+        log_error "Permissions policy not applied"
+        return 1
+    fi
     log_success "Applied comprehensive permissions policy"
 }
 
+iam_delete() {
+    local label="$1" err
+    shift
+    
+    if err=$(aws iam "$@" 2>&1 >/dev/null); then
+        log_success "$label deleted"
+    elif [[ "$err" == *NoSuchEntity* ]]; then
+        log_warning "$label not found"
+    else
+        log_error "$label not deleted: $err"
+        return 1
+    fi
+}
+
 teardown_oidc() {
-    local prof="$1" acct="$2" i=0 deleted=0 notfound=0
+    local prof="$1" acct="$2" i=0 failed=0
     
     log_teardown "Removing OIDC..."
     
@@ -211,24 +241,13 @@ teardown_oidc() {
         local issuer=$(yq e ".clusters[$i].oidc_issuer_id" "$CONFIG_FILE")
         local arn="arn:aws:iam::${acct}:oidc-provider/oidc.eks.${region}.amazonaws.com/id/${issuer}"
         
-        log_info "  $name"
-        
-        if ! aws iam get-open-id-connect-provider --open-id-connect-provider-arn "$arn" --profile "$prof" &>/dev/null; then
-            log_warning "    Not found"
-            notfound=$((notfound+1))
-        else
-            if aws iam delete-open-id-connect-provider --open-id-connect-provider-arn "$arn" --profile "$prof" &>/dev/null; then
-                log_success "    Deleted"
-                deleted=$((deleted+1))
-            else
-                log_error "    Failed"
-            fi
-        fi
+        iam_delete "OIDC provider for $name" delete-open-id-connect-provider \
+            --open-id-connect-provider-arn "$arn" --profile "$prof" || failed=1
         
         i=$((i+1))
     done
     
-    log_success "OIDC: $deleted deleted, $notfound not found"
+    return $failed
 }
 
 teardown_role() {
@@ -236,14 +255,9 @@ teardown_role() {
     
     log_teardown "Removing role..."
     
-    if ! aws iam get-role --role-name "$IAM_ROLE_NAME" --profile "$prof" &>/dev/null; then
-        log_warning "Not found"
-        return 0
-    fi
-    
-    aws iam delete-role-policy --role-name "$IAM_ROLE_NAME" --policy-name "$IAM_POLICY_NAME" --profile "$prof" &>/dev/null || true
-    aws iam delete-role --role-name "$IAM_ROLE_NAME" --profile "$prof" &>/dev/null
-    log_success "Deleted"
+    iam_delete "Role policy" delete-role-policy --role-name "$IAM_ROLE_NAME" \
+        --policy-name "$IAM_POLICY_NAME" --profile "$prof" || return 1
+    iam_delete "Role" delete-role --role-name "$IAM_ROLE_NAME" --profile "$prof" || return 1
 }
 
 verify_account() {
@@ -295,16 +309,16 @@ process_account() {
             setup_role "$prof" "$acct" || return 1
             ;;
         teardown)
-            teardown_role "$prof"
+            teardown_role "$prof" || return 1
             # Only teardown OIDC if explicitly enabled (OIDC providers may be shared resources)
             if [ "${TEARDOWN_OIDC:-false}" = "true" ]; then
-                teardown_oidc "$prof" "$acct"
+                teardown_oidc "$prof" "$acct" || return 1
             else
                 log_warning "Skipping OIDC provider teardown (set TEARDOWN_OIDC=true to enable)"
             fi
             ;;
         verify)
-            verify_account "$prof" "$acct"
+            verify_account "$prof" "$acct" || return 1
             ;;
         generate-config)
             # This action doesn't process accounts, handled in main()
