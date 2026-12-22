@@ -102,7 +102,7 @@ EOF
         ${profile}:
           account_id: "${account_id}"
           role_arn: arn:aws:iam::${account_id}:role/${IAM_ROLE_NAME}
-          description: "${desc}"
+          description: $(jq -n --arg d "$desc" '$d')
           region: ${DEFAULT_REGION}
 EOF
         i=$((i+1))
