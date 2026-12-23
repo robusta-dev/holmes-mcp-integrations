@@ -18,7 +18,7 @@ Holmes (SigV4 with IRSA / profiles) → https://aws-mcp.<region>.api.aws/mcp →
   ```bash
   ./setup-irsa.sh --cluster-name my-cluster --region us-east-1 --namespace holmes --service-account holmes-holmes-service-account
   ```
-- **`../aws-multi-account/scripts/setup-multi-account-iam.sh`** - Multi-account: creates OIDC providers and roles in each target account, trusting the Holmes service account of every listed cluster, and writes `holmes_config.yaml` with the `mcpAddons.aws.multiAccount` values.
+- **`../aws-multi-account/scripts/setup-multi-account-iam.sh`** - Multi-account: creates OIDC providers and roles in each target account, trusting the Holmes service account of every listed cluster, and writes `holmes_config.yaml`, a values file for the Holmes and Robusta charts that enables the hosted AWS MCP server with a profile per target account.
   ```bash
   ../aws-multi-account/scripts/setup-multi-account-iam.sh setup my-config.yaml ./aws-mcp-iam-policy.json
   ../aws-multi-account/scripts/setup-multi-account-iam.sh verify my-config.yaml
