@@ -303,8 +303,6 @@ kubectl logs -n holmes deployment/holmes-gcp-mcp-server --all-containers
 
 The gcloud MCP requires gcloud version 550.0.0+ to avoid field name compatibility issues. The provided Docker image includes the correct version.
 
-Note: gcloud CLI doesn't support Workload Identity token refresh, so service account keys are required for the gcloud MCP.
-
 ## Security Best Practices
 
 1. **Least Privilege**: The script only grants read-only roles without data access
