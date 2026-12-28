@@ -35,7 +35,7 @@ else
     echo "No service account key found at /var/secrets/gcp/key.json"
     echo "Using default authentication (node service account or metadata server)"
     echo ""
-    echo "To use service account authentication:"
+    echo "With Workload Identity on GKE, no key is needed. To use a service account key instead:"
     echo "1. Create a service account key:"
     echo "   gcloud iam service-accounts keys create key.json \\"
     echo "     --iam-account=YOUR_SA@PROJECT.iam.gserviceaccount.com"
