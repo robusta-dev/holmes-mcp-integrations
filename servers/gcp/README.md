@@ -251,6 +251,11 @@ mcpAddons:
       annotations:
         iam.gke.io/gcp-service-account: "GCP_SERVICE_ACCOUNT_EMAIL"
 
+    # GKE Standard only (Autopilot rejects this selector): uncomment to run the pod on node pools
+    # with Workload Identity, so it uses the service account above.
+    # nodeSelector:
+    #   iam.gke.io/gke-metadata-server-enabled: "true"
+
     # Optional: specify primary project/region
     config:
       project: "your-primary-project"  # Optional
@@ -271,7 +276,7 @@ mcpAddons:
 
 **Authentication Errors**
 ```bash
-# Check if secret is mounted
+# Service account key setup only: check if secret is mounted
 kubectl exec -n holmes deployment/holmes-gcp-mcp-server -c gcloud-mcp -- \
   ls -la /var/secrets/gcp/
 
